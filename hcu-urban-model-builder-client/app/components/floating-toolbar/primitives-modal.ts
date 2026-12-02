@@ -8,6 +8,7 @@ import { decamelize, dasherize } from '@ember/string';
 import type EventBus from 'hcu-urban-model-builder-client/services/event-bus';
 import type FloatingToolbarDropdownManagerService from 'hcu-urban-model-builder-client/services/floating-toolbar-dropdown-manager';
 import { NodeIconMap } from 'hcu-urban-model-builder-client/utils/node-icon-map';
+import { customPrimitiveLabel } from 'hcu-urban-model-builder-client/utils/primitive-labels';
 
 export interface FloatingToolbarPrimitivesModalSignature {
   // The arguments accepted by the component
@@ -40,6 +41,7 @@ export default class FloatingToolbarPrimitivesModalComponent extends Component<F
         NodeType.Folder,
         NodeType.Converter,
         NodeType.OgcApiFeatures,
+        NodeType.UdpSources,
         NodeType.SubModel,
       ],
     },
@@ -63,7 +65,7 @@ export default class FloatingToolbarPrimitivesModalComponent extends Component<F
     const typeStr = NodeType[nodeType];
 
     return {
-      label: decamelize(typeStr),
+      label: customPrimitiveLabel(nodeType) ?? decamelize(typeStr),
       className: dasherize(typeStr),
       type: nodeType,
       icon: NodeIconMap[nodeType] || 'question-circle',

@@ -175,6 +175,12 @@ components:
     disclaimer: '*By clicking on Publish, you confirm that the model you have created will be published under the <a href="https://www.gnu.org/licenses/gpl-3.0.de.html" target="_blank">GPL 3.0 licence</a>.'
     ump_warning: Please send an email with information about the model to cut@hcu-hamburg.de so that the publication on the Urban Model Platform can be checked and approved
   simulate_modal:
+    scatter_view: View
+    scatter_view_chart: Chart
+    scatter_view_map: Map
+    map_caption: "x = longitude, y = latitude (WGS 84)"
+    map_points_skipped: "{count} points lie outside valid longitudes/latitudes and are not shown on the map."
+    map_no_points: There are no points for this time step.
     simulation_name: Simulation name
     deviation_count: Number of simulation variations
     batch_progress: "{completed}/{total} simulations completed"
@@ -264,19 +270,13 @@ components:
     intro: Here you can edit the (simulation) settings of the model.
     publish_to_ump_label: Publish to Urban Model Platform
     auto_simulate_help: Starts a new simulation after every change.
-  data_transformation:
-    title: Data Transformations
-    select_all: Select all
-    data_key_field: Data Key Field
-    data_value_field: Data Value Field
   property_query:
-    title: Property Queries
-    add_query: Add
-    no_params: No query params selected
-    query_property: Query Property
-    query_property_operator: Query Property Operator
-    query_property_value: Query Property Value
-    filter_help_text: Enter a valid CQL2 filter expression
+    title: Filter
+    query_property: Attribute
+    query_property_operator: Operator
+    query_property_value: Value
+    add_query: Add condition
+    remove_query: Remove condition
   converter:
     mapping: Mapping
     input: Input
@@ -288,20 +288,54 @@ components:
     search_placeholder: "Search…"
     nothing_found: Nothing found
   ogc_api:
-    more_info: Mehr Informationen zur API
-    total: Total items
-    matching: Matching items
-    in_limit: Within limit
-    preview: Preview
+    section_fetch_title: "Fetch – what is loaded"
+    section_output_title: "Output – what is passed on"
+    source_url_label: OGC API Features or WFS URL
+    source_url_placeholder: https://example.org/ogc
+    load_collections: Load
+    source_kind:
+      oaf: "Detected: OGC API Features"
+      wfs: "Detected: WFS"
+    source_error: "Could not be loaded: {message}"
+    apis_label: API
+    more_info: More information about the API
     collection_label: Collection
-    apis_label: APIs
     limit_label: Limit
     offset_label: Offset
-    include_geom_data_label: Include Geometry Data?
-    selected_properties_label: Selected Properties
-    advanced_filter_title: Advanced Filter Query
-    advanced_filter_label: Filter (CQL2)
-    data_preview_title: Data Preview
+    selected_properties_label: Load attributes
+    include_geom_data_label: Load geometry
+    advanced_filter_label: CQL2 filter
+    counts:
+      loaded: loaded
+      matching: matching
+      total: total
+    count_output: Output count only
+    values_label: Values
+    values_placeholder: Complete features
+    value_groups:
+      coordinates: Coordinates
+      attributes: Attributes
+      numbers: Numbers
+    coordinates_output: "Coordinates [x, y]"
+    key_label: Key field
+    key_placeholder: "None – output a list"
+    preview: Preview
+    data_preview_title: Data preview
+    hints:
+      source_url: "Address of an OGC API Features service or WFS – the type is detected when loading."
+      selected_properties: "Loads only these attributes. Empty = all."
+      include_geometry: "Only needed for the “Geometry” value – coordinates and numbers always load the geometry."
+      advanced_filter: "CQL2 expression, e.g. tree_height > 10. Combined with the conditions above using AND."
+      counts: "loaded: features within the limit. matching: all that match the filters (“+” = the source reports no total). total: the whole collection."
+      count_output: "Outputs only the number of matching features. If the source reports no total, the loaded ones are counted."
+      values: "Empty: complete features. One value: a list. Several: one record per feature. “Coordinates [x, y]” shows the features as points in the results."
+      key: "Outputs a lookup by this attribute instead of a list, e.g. tree name → height."
+    points:
+      todo: "For points in the simulation results:"
+      apply_coordinates: Output coordinates only
+      apply_output: Mark as output parameter
+      ready: "Appears after the simulation in the “Scatter Plot” tab (chart or map)."
+      non_point_warning: "{count} of {total} features are not points ({types}) – the centre of their extent is used for them."
   parameter_settings:
     title: "Interface & Scenario"
     input: Input
@@ -347,6 +381,14 @@ components:
     delete: Delete scenario
     delete_confirm_title: Delete scenario?
     delete_confirm_body: "The scenario “{name}” will be deleted permanently. This cannot be undone."
+    search_placeholder: Search parameters or tags…
+    tag_filter: Filter by tags
+    filter_count: "{shown} of {total} parameters"
+    clear_filters: Reset filters
+    no_matches: No matching parameters.
+    edit_tags: Edit tags
+    add_tag: "Add tag … (Enter)"
+    remove_tag: "Remove tag “{tag}”"
   share:
     latest: Latest
     new_draft: New Draft

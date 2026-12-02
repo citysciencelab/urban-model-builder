@@ -23,7 +23,8 @@ export const GhostNode = memo(
         return undefined;
       }
 
-      return ghostNodeModel.type === NodeType.OgcApiFeatures
+      return ghostNodeModel.type === NodeType.OgcApiFeatures ||
+        ghostNodeModel.type === NodeType.UdpSources
         ? "source"
         : undefined;
     }, [ghostNodeModel]);

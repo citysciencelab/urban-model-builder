@@ -65,6 +65,7 @@
 @import "lib/nav-tabs";
 @import "lib/dropdown";
 @import "lib/input";
+@import "lib/feature-source";
 
 @import "./header";
 @import "./breadcrumbs";
@@ -804,9 +805,77 @@ a.disabled,
   min-height: 400px;
 }
 
+// Scatter points on a map, laid over the chart area (scatter tab, "Map" view).
+.simulation-result-map {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  background-color: $white;
+
+  &__map {
+    // Contain Leaflet's high pane/control z-indexes.
+    position: relative;
+    z-index: 0;
+    flex: 1;
+    min-height: 0;
+    isolation: isolate;
+    border: 1px solid $gray-300;
+    border-radius: $border-radius;
+  }
+
+  &__footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: get-spacer(1) get-spacer(3);
+    padding-top: get-spacer(1);
+    color: $gray-600;
+    font-size: 0.8rem;
+  }
+
+  &__legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: get-spacer(1) get-spacer(3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    li {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+  }
+
+  &__swatch {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+  }
+
+  &__notice {
+    position: absolute;
+    top: get-spacer(2);
+    left: 50%;
+    z-index: 1;
+    margin: 0;
+    padding: get-spacer(1) get-spacer(2);
+    border-radius: $border-radius;
+    background-color: rgba($white, 0.92);
+    box-shadow: 0 1px 4px rgba($black, 0.2);
+    font-size: 0.8rem;
+    transform: translateX(-50%);
+  }
+}
+
 .simulate-model__chart-loading {
   position: absolute;
   inset: 0;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2229,21 +2298,25 @@ fieldset {
   gap: get-spacer(2);
 }
 
+$scenario-card-shadow: 0 1px 3px rgba($black, 0.08);
+$scenario-card-shadow-hover: 0 2px 6px rgba($black, 0.12);
+
 .scenario__value {
   display: flex;
   flex-direction: column;
   gap: get-spacer(2);
   width: 100%;
   min-width: 0;
-  padding: get-spacer(2);
-  border: $border-width solid $border-color;
+  padding: get-spacer(3);
+  border: 0;
   border-radius: $border-radius;
   background: $white;
-  transition: border-color 0.15s ease-in-out;
+  box-shadow: $scenario-card-shadow;
+  transition: box-shadow 0.15s ease-in-out;
 
   &:hover,
   &:focus-within {
-    border-color: $gray-400;
+    box-shadow: $scenario-card-shadow-hover;
   }
 
   .form-switch {
@@ -2252,13 +2325,16 @@ fieldset {
 
   // Differs from the default scenario: accent bar on the left plus a tint.
   &--changed {
-    border-color: $color-primary;
     background: rgba($color-primary-light, 0.45);
-    box-shadow: inset 3px 0 0 $color-primary;
+    box-shadow:
+      inset 3px 0 0 $color-primary,
+      $scenario-card-shadow;
 
     &:hover,
     &:focus-within {
-      border-color: shade-color($color-primary, 15%);
+      box-shadow:
+        inset 3px 0 0 $color-primary,
+        $scenario-card-shadow-hover;
     }
   }
 }
@@ -2285,6 +2361,160 @@ fieldset {
   font-weight: $font-weight-semibold;
   letter-spacing: 0.03em;
   text-transform: uppercase;
+}
+
+// Search and tag filter above the parameter list.
+.scenario-panel__filter {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: get-spacer(2);
+  padding: get-spacer(3);
+  background: whitesmoke;
+}
+
+.scenario-panel__search {
+  position: relative;
+
+  > svg {
+    position: absolute;
+    top: 50%;
+    left: 0.6rem;
+    color: $text-muted;
+    font-size: 0.8rem;
+    pointer-events: none;
+    transform: translateY(-50%);
+  }
+
+  .form-control {
+    padding-left: 1.9rem;
+    border-radius: 5px;
+  }
+}
+
+.scenario-panel__tag-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: get-spacer(1);
+}
+
+.scenario-panel__filter-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: $text-muted;
+  font-size: $font-size-sm;
+
+  .btn-link {
+    padding: 0;
+    font-size: inherit;
+  }
+}
+
+.scenario-panel__no-matches {
+  margin: get-spacer(2) 0;
+  color: $text-muted;
+  font-size: $font-size-sm;
+}
+
+// Tag pill; the colour comes from the tag name (utils/scenario-tags).
+.scenario-tag {
+  --scenario-tag-color: #{$gray-600};
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  max-width: 100%;
+  padding: 0.0625rem get-spacer(2);
+  border: 1px solid var(--scenario-tag-color);
+  border-radius: $border-radius-pill;
+  background: color-mix(in srgb, var(--scenario-tag-color) 14%, white);
+  color: color-mix(in srgb, var(--scenario-tag-color) 70%, black);
+  font-size: 0.75rem;
+  font-weight: $font-weight-semibold;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+
+  &--filter {
+    cursor: pointer;
+
+    &:hover {
+      background: color-mix(in srgb, var(--scenario-tag-color) 26%, white);
+    }
+
+    &.is-active {
+      background: var(--scenario-tag-color);
+      color: $white;
+    }
+
+    &:focus-visible {
+      outline: none;
+      box-shadow: 0 0 0 0.2rem
+        color-mix(in srgb, var(--scenario-tag-color) 35%, transparent);
+    }
+  }
+}
+
+.scenario-tag__remove {
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 0.65rem;
+  opacity: 0.7;
+
+  &:hover {
+    opacity: 1;
+  }
+}
+
+.scenario__value__tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: get-spacer(1);
+}
+
+.scenario__value__tag-form {
+  flex: 1 1 8rem;
+  min-width: 8rem;
+
+  .form-control {
+    padding: 0.125rem 0.5rem;
+    font-size: 0.8rem;
+  }
+}
+
+.scenario__value__tag-toggle {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  align-self: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: $border-radius-sm;
+  background: transparent;
+  color: $gray-400;
+  font-size: 0.75rem;
+
+  &:hover,
+  &.is-active {
+    background: $gray-100;
+    color: $color-secondary;
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 0.2rem rgba($color-primary, 0.4);
+  }
+}
+
+// Tagged cards keep a stripe in their first tag's colour as the only border.
+.scenario__value.scenario__value--tagged {
+  border-left: 4px solid var(--scenario-tag-color);
 }
 
 // Single-line select: the label is cut off with "..." and the trigger's
@@ -2407,34 +2637,6 @@ fieldset {
   .ember-power-select-trigger-multiple-input:focus {
     box-shadow: none;
   }
-}
-
-.property-query-wrapper {
-  display: flex;
-  flex-direction: column;
-  gap: get-spacer(2);
-  border: 1px solid $black;
-  border-radius: $border-radius-lg;
-  padding: get-spacer(2);
-  margin-bottom: get-spacer(2);
-
-  .single-property-query {
-    display: flex;
-    gap: get-spacer(2);
-    align-items: center;
-  }
-}
-.code-snippet {
-  border: 1px solid $color-primary;
-  background-color: $color-primary-light;
-  padding: get-spacer(2);
-  width: fit-content;
-}
-
-.api-info {
-  display: flex;
-  flex-direction: column;
-  margin-bottom: get-spacer(3);
 }
 
 input:focus {

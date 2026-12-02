@@ -45,7 +45,10 @@
         {{#if this.primitiveTypeLabel}}
           <div class="sidebar__primitive-type">
             <SvgIcon @icon={{this.primitiveTypeIcon}} @size="xs" />
-            <span>{{titleize this.primitiveTypeLabel}}</span>
+            <span>{{or
+                this.customPrimitiveTypeLabel
+                (titleize this.primitiveTypeLabel)
+              }}</span>
           </div>
         {{/if}}
         <h4>

@@ -29,7 +29,8 @@ export const useEmberEventListeners = () => {
 
       const nodeData = {
         type: type,
-        name: `${NodeType[type]} ${rfInstance.getNodes().length + 1}`,
+        // Same display name as in the primitives menu (app/utils/primitive-labels).
+        name: `${type === NodeType.OgcApiFeatures ? 'OAF/ WFS' : NodeType[type]} ${rfInstance.getNodes().length + 1}`,
         // Type-specific defaults (e.g. Variable's value: '0') are applied
         // server-side by nodeDataResolver, so an empty payload is enough here.
         data: {},

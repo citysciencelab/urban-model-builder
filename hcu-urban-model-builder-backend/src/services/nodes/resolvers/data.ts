@@ -13,6 +13,14 @@ const defaultNodeDataByType = {
       skipGeometry: true
     }
   },
+  [NodeType.UdpSources]: {
+    query: {
+      limit: 1000,
+      offset: 0,
+      properties: [],
+      skipGeometry: true
+    }
+  },
   [NodeType.Converter]: {
     interpolation: 'Linear'
   },

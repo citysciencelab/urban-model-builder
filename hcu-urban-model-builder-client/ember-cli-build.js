@@ -39,6 +39,8 @@ module.exports = function (defaults) {
     },
   });
 
+  app.import('node_modules/leaflet/dist/leaflet.css');
+
   let additionalFolder = new Funnel('canvas', {
     exclude: ['**/*'], // Exclude all files it is only for file watching
   });

@@ -168,6 +168,12 @@
               </button>
             </div>
           {{/if}}
+          {{#if (eq this.activeTab "scatter-plot")}}
+            <FloatingToolbar::ScatterViewSwitch
+              @view={{this.scatterView}}
+              @onSwitch={{this.switchScatterView}}
+            />
+          {{/if}}
         {{/if}}
         <div class="simulate-model__chart-wrapper">
           <div
@@ -179,6 +185,14 @@
             {{on "click" (fn this.openChartZoom "live")}}
             {{on "keydown" (fn this.handleChartZoomKeydown "live")}}
           ></div>
+          {{#if
+            (and this.isScatterMapShown this.currentDataset (not this.hasError))
+          }}
+            <FloatingToolbar::SimulationResultMap
+              @series={{this.liveScatterSeries}}
+              @fitKey={{this.currentDataset}}
+            />
+          {{/if}}
           {{#if this.simulationTask.isRunning}}
             <div class="simulate-model__chart-loading">
               <BsSpinner @type="secondary" />
@@ -907,6 +921,12 @@
                 {{on "keydown" (fn this.handleChartZoomKeydown "stored")}}
                 {{did-insert this.didInsertStoredChart}}
               ></div>
+              {{#if (and this.isScatterMapShown this.storedCurrentDataset)}}
+                <FloatingToolbar::SimulationResultMap
+                  @series={{this.storedScatterSeries}}
+                  @fitKey={{this.storedCurrentDataset}}
+                />
+              {{/if}}
               {{#if this.isGeneratingStoredChart}}
                 <div class="simulate-model__chart-loading">
                   <BsSpinner @type="secondary" />
@@ -916,6 +936,11 @@
           {{/if}}
           {{#unless (eq this.activeTab "time-series")}}
             <div class="simulation-results-chart__actions">
+            <FloatingToolbar::ScatterViewSwitch
+              class="me-auto"
+              @view={{this.scatterView}}
+              @onSwitch={{this.switchScatterView}}
+            />
             <BsButton
               @type="outline-secondary"
               class="btn-sm ms-2"

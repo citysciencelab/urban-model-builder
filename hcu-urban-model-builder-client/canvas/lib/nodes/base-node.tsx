@@ -1,4 +1,4 @@
-import { NodeProps } from "@xyflow/react";
+import { NodeProps, NodeResizer } from "@xyflow/react";
 import { memo } from "react";
 import { DefaultNodeHandles } from "../utils/default-node-handles.tsx";
 import { DefaultNodeToolbar } from "../utils/default-node-toolbar.tsx";
@@ -7,8 +7,10 @@ import { BaseNodeData } from "./base-node/data.tsx";
 
 export const BaseNode = memo(
   ({ id, data, isConnectable, selected, type }: NodeProps) => {
-    const handleType =
-      type === ReactFlowNodeType.OgcApiFeatures ? "source" : undefined;
+    const isFeatureSource =
+      type === ReactFlowNodeType.OgcApiFeatures ||
+      type === ReactFlowNodeType.UdpSources;
+    const handleType = isFeatureSource ? "source" : undefined;
 
     return (
       <div
@@ -16,6 +18,9 @@ export const BaseNode = memo(
           data.validationError ? " --invalid" : ""
         }`}
       >
+        {isFeatureSource && (
+          <NodeResizer isVisible={!!selected} minWidth={260} minHeight={200} />
+        )}
         <DefaultNodeHandles type={handleType} isConnectable={isConnectable} />
 
         <BaseNodeData id={id} type={type} data={data} />

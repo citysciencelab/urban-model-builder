@@ -18,7 +18,8 @@ export enum NodeType {
   Folder = 9,
   Ghost = 10,
   OgcApiFeatures = 11,
-  SubModel = 12
+  SubModel = 12,
+  UdpSources = 13
 }
 
 export type NodesClientService = Pick<NodesService<Params<NodesQuery>>, (typeof nodesMethods)[number]>

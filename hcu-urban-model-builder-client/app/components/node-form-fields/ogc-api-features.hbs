@@ -1,157 +1,39 @@
-<BsAccordion class="sidebar-accordion" @selected="property-query" as |acc|>
-
-  <@form.element @label={{t "components.ogc_api.apis_label"}} @property="apiId">
-    <PowerSelect
-      @options={{this.availableApis.value}}
-      @selected={{this.selectedApi}}
-      @searchEnabled={{true}}
-      @searchField="title"
-      @disabled={{not this.availableApis.isResolved}}
-      @onChange={{this.onApiSelected}}
-      as |api|
-    >
-      {{api.title}}
-    </PowerSelect>
-  </@form.element>
-
-  {{#if this.selectedApi}}
-    <div class="api-info">
-      {{t "components.ogc_api.more_info"}}
-      <a
-        href="https://api.hamburg.de/datasets/v1/{{@changeset.dataProxy.data.apiId}}/api"
-        target="_blank"
-        rel="noopener noreferrer"
+<NodeFormFields::OgcApiFeatures::Sections
+  @fields={{this}}
+  @form={{@form}}
+  @changeset={{@changeset}}
+  @errors={{@errors}}
+  @disabled={{@disabled}}
+>
+  <@form.element
+    class="field--with-info"
+    @label={{t "components.ogc_api.source_url_label"}}
+    @controlType="text"
+    @value={{this.sourceUrl}}
+    @onChange={{this.onSourceUrlChanged}}
+    as |el|
+  >
+    <Ui::InfoHint @text={{t "components.ogc_api.hints.source_url"}} />
+    <div class="input-group">
+      <el.control
+        placeholder={{t "components.ogc_api.source_url_placeholder"}}
+      />
+      <BsButton
+        @type="secondary"
+        @onClick={{this.loadSource}}
+        @disabled={{not this.sourceUrl}}
       >
-        {{this.selectedApi.title}}
-      </a>
+        {{t "components.ogc_api.load_collections"}}
+      </BsButton>
     </div>
-  {{/if}}
-
-  <@form.element
-    @label={{t "components.ogc_api.collection_label"}}
-    @property="collectionId"
-  >
-    <PowerSelect
-      @options={{this.availableCollections.value}}
-      @selected={{this.selectedCollection}}
-      @disabled={{this.isCollectionSelectDisabled}}
-      @onChange={{this.onCollectionSelected}}
-      as |collection|
-    >
-      {{collection.title}}
-    </PowerSelect>
+    {{#if this.sourceError}}
+      <div class="feature-source-section__source-kind --error" role="alert">
+        {{t "components.ogc_api.source_error" message=this.sourceError}}
+      </div>
+    {{else if this.sourceKind.value}}
+      <div class="feature-source-section__source-kind">
+        {{t (concat "components.ogc_api.source_kind." this.sourceKind.value)}}
+      </div>
+    {{/if}}
   </@form.element>
-
-  {{#let (not @changeset.dataProxy.data.collectionId) as |isDisabled|}}
-    <@form.element
-      @label={{t "components.ogc_api.limit_label"}}
-      @controlType="number"
-      @value={{@changeset.dataProxy.data.query.limit}}
-      @onChange={{fn (mut-number @changeset.dataProxy.data.query.limit)}}
-      as |el|
-    >
-      <el.control disabled={{isDisabled}} />
-    </@form.element>
-
-    <@form.element
-      @label={{t "components.ogc_api.offset_label"}}
-      @controlType="number"
-      @value={{@changeset.dataProxy.data.query.offset}}
-      @onChange={{fn (mut-number @changeset.dataProxy.data.query.offset)}}
-      as |el|
-    >
-      <el.control disabled={{isDisabled}} />
-    </@form.element>
-
-    <@form.element
-      @controlType="switch"
-      @label={{t "components.ogc_api.include_geom_data_label"}}
-      @value={{not @changeset.dataProxy.data.query.skipGeometry}}
-      @onChange={{this.toggleSkipGeometry}}
-      as |el|
-    >
-      <el.control disabled={{isDisabled}} />
-    </@form.element>
-  {{/let}}
-
-  <@form.element
-    @label={{t "components.ogc_api.selected_properties_label"}}
-    @property="properties"
-  >
-    <PowerSelectMultiple
-      @options={{this.propertiesSchema.value}}
-      @selected={{this.selectedProperties}}
-      @disabled={{not this.propertiesSchema.isResolved}}
-      @searchEnabled={{true}}
-      @searchField="title"
-      @onChange={{this.onPropertiesSelected}}
-      as |property|
-    >
-      {{property.title}}
-    </PowerSelectMultiple>
-  </@form.element>
-
-  <NodeFormFields::OgcApiFeatures::PropertyQuery
-    @acc={{acc}}
-    @form={{@form}}
-    @changeset={{@changeset}}
-  />
-
-  <acc.item
-    @value="advanced-filter"
-    @title={{t "components.ogc_api.advanced_filter_title"}}
-  >
-    <@form.element
-      @label={{t "components.ogc_api.advanced_filter_label"}}
-      @controlType="textarea"
-      @helpText={{t "components.property_query.filter_help_text"}}
-      @property="data.query.filter"
-      as |el|
-    >
-      <el.control disabled={{not this.selectedCollection}} />
-    </@form.element>
-  </acc.item>
-
-  <NodeFormFields::OgcApiFeatures::DataTransformation
-    @acc={{acc}}
-    @form={{@form}}
-    @changeset={{@changeset}}
-    @propertiesSchema={{this.propertiesSchema}}
-  />
-
-  <div class="sidebar-accordion__footer">
-    <div>
-      <strong>
-        {{t "components.ogc_api.total"}}:
-      </strong>
-      {{this.selectedCollection.itemCount}}
-    </div>
-    <div>
-      <strong>
-        {{t "components.ogc_api.matching"}}:
-      </strong>
-      {{this.numberOfAllMatchingFeatures}}
-    </div>
-    <div>
-      <strong>{{t "components.ogc_api.in_limit"}}:
-      </strong>
-      {{this.numberOfCurrentMatchingFeatures}}
-    </div>
-
-    <BsButton
-      @onClick={{fn (mut this.showPreviewModal) true}}
-      @disabled={{not this.selectedCollection}}
-    >
-      {{t "components.ogc_api.preview"}}
-    </BsButton>
-
-    <BsModalSimple
-      @title={{t "components.ogc_api.data_preview_title"}}
-      @open={{this.showPreviewModal}}
-      @onHide={{fn (mut this.showPreviewModal) false}}
-    >
-      {{! prettier-ignore }}
-      <pre><code>{{this.previewFeatures}}</code></pre>
-    </BsModalSimple>
-  </div>
-</BsAccordion>
+</NodeFormFields::OgcApiFeatures::Sections>

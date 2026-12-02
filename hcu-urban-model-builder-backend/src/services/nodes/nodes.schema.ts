@@ -67,6 +67,11 @@ export const stateNodeSchema = Type.Object({
   residency: Type.Optional(Type.String())
 })
 
+// Free labels on input parameters, shown and filterable in the scenario panel.
+export const tagsNodeSchema = Type.Object({
+  tags: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 40 })))
+})
+
 export const actionNodeSchema = Type.Object({
   value: Type.Optional(Type.String()),
   recalculate: Type.Optional(Type.Boolean()),
@@ -101,6 +106,7 @@ export const populationNodeSchema = Type.Object({
 export const ogcFeatureNodeSchema = Type.Object(
   {
     apiId: Type.Optional(Type.String()),
+    sourceUrl: Type.Optional(Type.String()),
     collectionId: Type.Optional(Type.String()),
     query: Type.Optional(
       Type.Object(
@@ -125,7 +131,9 @@ export const ogcFeatureNodeSchema = Type.Object(
     dataTransform: Type.Optional(
       Type.Object({
         keyProperty: Type.Optional(Type.String()),
-        valueProperties: Type.Optional(Type.Array(Type.String()))
+        valueProperties: Type.Optional(Type.Array(Type.String())),
+        // Output only the number of matching features instead of their values.
+        count: Type.Optional(Type.Boolean())
       })
     )
   },
@@ -176,7 +184,8 @@ export const nodesSchema = Type.Object(
       populationNodeSchema,
       ogcFeatureNodeSchema,
       subModelNodeSchema,
-      containerNodeSchema
+      containerNodeSchema,
+      tagsNodeSchema
     ]),
     position: Type.Object({
       x: Type.Number(),

@@ -1,10 +1,32 @@
 import { Model } from 'simulation'
 import { Nodes, NodeType } from '../../client.js'
 import { OgcApiFeaturesClient } from './ogc-api-features-client.js'
-import { transformFeatures } from './utils.js'
+import { COORDINATES_KEY, transformFeatures } from './utils.js'
 
 const getUnitsDefault = (node: Nodes) => {
   return node.data.units || 'Unitless'
+}
+
+const featureSourcePrimitive = async (model: Model, node: Nodes) => {
+  if (!node.data.apiId || !node.data.collectionId) {
+    return model.Variable({ name: node.name!, value: '{}' })
+  }
+  const { dataTransform, query } = node.data
+  const client = new OgcApiFeaturesClient()
+  const needsGeometry = dataTransform?.valueProperties?.some(
+    (key) => key.startsWith('__numeric__:') || key === COORDINATES_KEY
+  )
+  const features = await client.fetchFeatures(node.data.apiId!, node.data.collectionId!, needsGeometry
+    ? { ...query, skipGeometry: false, properties: [] } : query)
+
+  return model.Variable({
+    name: node.name!,
+    // Sources that do not report numberMatched count the features fetched
+    // with the node's own query (limit/offset).
+    value: dataTransform?.count
+      ? String(features.numberMatched ?? features.features.length)
+      : transformFeatures(features.features, dataTransform?.keyProperty, dataTransform?.valueProperties)
+  })
 }
 
 const simulationFactoryMap = {
@@ -99,19 +121,8 @@ const simulationFactoryMap = {
   [NodeType.Ghost]: (model: Model, node: Nodes) => {
     throw new Error('Ghost nodes are not supported. Can not create a primitive for a ghost node.')
   },
-  [NodeType.OgcApiFeatures]: async (model: Model, node: Nodes) => {
-    const client = new OgcApiFeaturesClient()
-    const features = await client.fetchFeatures(node.data.apiId!, node.data.collectionId!, node.data.query)
-
-    return model.Variable({
-      name: node.name!,
-      value: transformFeatures(
-        features.features,
-        node.data.dataTransform?.keyProperty,
-        node.data.dataTransform?.valueProperties
-      )
-    })
-  },
+  [NodeType.OgcApiFeatures]: (model: Model, node: Nodes) => featureSourcePrimitive(model, node),
+  [NodeType.UdpSources]: (model: Model, node: Nodes) => featureSourcePrimitive(model, node),
   [NodeType.SubModel]: () => {
     throw new Error('Sub-Modelle können noch nicht simuliert werden.')
   }

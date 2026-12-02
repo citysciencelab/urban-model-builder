@@ -175,6 +175,12 @@ components:
     disclaimer: '*Mit Klick auf Veröffentlichen bestätigen Sie, dass das von Ihnen erstellte Model unter der <a href="https://www.gnu.org/licenses/gpl-3.0.de.html" target="_blank">GPL-3.0 Lizenz</a> veröffentlicht wird.'
     ump_warning: Bitte eine Mail mit Informationen zum Modell an cut@hcu-hamburg.de schicken, damit die Veröffentlichung auf der Urban Model Platform geprüft und freigegeben werden kann
   simulate_modal:
+    scatter_view: Darstellung
+    scatter_view_chart: Diagramm
+    scatter_view_map: Karte
+    map_caption: "x = Längengrad, y = Breitengrad (WGS 84)"
+    map_points_skipped: "{count} Punkte liegen außerhalb gültiger Längen-/Breitengrade und werden auf der Karte nicht angezeigt."
+    map_no_points: Für diesen Zeitschritt gibt es keine Punkte.
     simulation_name: Name der Simulation
     deviation_count: Anzahl der Simulationsvarianten
     batch_progress: "{completed}/{total} Simulationen ausgeführt"
@@ -264,19 +270,13 @@ components:
     intro: Hier können Sie die (Simulations-)Einstellungen des Modells bearbeiten.
     publish_to_ump_label: Veröffentlichen auf Urban Model Platform
     auto_simulate_help: Startet nach jeder Änderung eine neue Simulation.
-  data_transformation:
-    title: Datentransformation
-    select_all: Alle auswählen
-    data_key_field: Schlüsselfeld
-    data_value_field: Wertfeld
   property_query:
-    title: Feld-Abfragen
-    add_query: Hinzufügen
-    no_params: Keine Parameter ausgewählt
-    query_property: Abfragefeld
+    title: Filter
+    query_property: Attribut
     query_property_operator: Operator
-    query_property_value: Abfragewert
-    filter_help_text: Geben Sie einen gültigen CQL2-Filterausdruck ein
+    query_property_value: Wert
+    add_query: Bedingung hinzufügen
+    remove_query: Bedingung entfernen
   converter:
     mapping: Mapping
     input: Eingabe
@@ -288,20 +288,54 @@ components:
     search_placeholder: "Suchbegriff…"
     nothing_found: Keine Ergebnisse
   ogc_api:
+    section_fetch_title: "Abruf – was geladen wird"
+    section_output_title: "Ausgabe – was weitergegeben wird"
+    source_url_label: OGC-API-Features- oder WFS-URL
+    source_url_placeholder: https://example.org/ogc
+    load_collections: Laden
+    source_kind:
+      oaf: "Erkannt: OGC API Features"
+      wfs: "Erkannt: WFS"
+    source_error: "Konnte nicht geladen werden: {message}"
+    apis_label: API
     more_info: Mehr Informationen zur API
-    total: Datensätze gesamt
-    matching: Passende Datensätze
-    in_limit: Datensätze im Limit
-    preview: Vorschau
     collection_label: Sammlung
-    apis_label: APIs
     limit_label: Limit
     offset_label: Offset
-    include_geom_data_label: Geometriedaten einschließen?
-    selected_properties_label: Ausgewählte Eigenschaften
-    advanced_filter_title: Erweiterte Filterabfrage
-    advanced_filter_label: Filter (CQL2)
+    selected_properties_label: Attribute laden
+    include_geom_data_label: Geometrie laden
+    advanced_filter_label: CQL2-Filter
+    counts:
+      loaded: geladen
+      matching: passend
+      total: gesamt
+    count_output: Nur Anzahl ausgeben
+    values_label: Werte
+    values_placeholder: Komplette Datensätze
+    value_groups:
+      coordinates: Koordinaten
+      attributes: Attribute
+      numbers: Zahlenwerte
+    coordinates_output: "Koordinaten [x, y]"
+    key_label: Schlüsselfeld
+    key_placeholder: "Keins – als Liste ausgeben"
+    preview: Vorschau
     data_preview_title: Daten-Vorschau
+    hints:
+      source_url: "Adresse eines OGC-API-Features-Dienstes oder WFS – der Typ wird beim Laden erkannt."
+      selected_properties: "Lädt nur diese Attribute. Leer = alle."
+      include_geometry: "Nur für den Wert „Geometry“ nötig – Koordinaten und Zahlenwerte laden die Geometrie immer."
+      advanced_filter: "CQL2-Ausdruck, z. B. baumhoehe > 10. Wird per UND mit den Bedingungen oben verknüpft."
+      counts: "geladen: Datensätze im Limit. passend: alle, die den Filtern entsprechen („+“ = die Quelle meldet keine Gesamtzahl). gesamt: die ganze Sammlung."
+      count_output: "Gibt nur die Anzahl passender Datensätze aus. Meldet die Quelle keine Gesamtzahl, werden die geladenen gezählt."
+      values: "Leer: komplette Datensätze. Ein Wert: eine Liste. Mehrere: ein Eintrag pro Datensatz. „Koordinaten [x, y]“ zeigt die Datensätze in den Ergebnissen als Punkte."
+      key: "Gibt statt einer Liste eine Zuordnung nach diesem Attribut aus, z. B. Baumname → Höhe."
+    points:
+      todo: "Für Punkte in den Simulationsergebnissen:"
+      apply_coordinates: Nur Koordinaten ausgeben
+      apply_output: Als Ausgabeparameter markieren
+      ready: "Erscheint nach der Simulation im Tab „Scatter Plot“ (Diagramm oder Karte)."
+      non_point_warning: "{count} von {total} Datensätzen sind keine Punkte ({types}) – für sie wird die Mitte ihrer Ausdehnung verwendet."
   parameter_settings:
     title: "Schnittstelle & Szenario"
     input: Eingabe
@@ -347,6 +381,14 @@ components:
     delete: Szenario löschen
     delete_confirm_title: Szenario löschen?
     delete_confirm_body: "Das Szenario „{name}“ wird endgültig gelöscht. Dies kann nicht rückgängig gemacht werden."
+    search_placeholder: Parameter oder Tag suchen…
+    tag_filter: Nach Tags filtern
+    filter_count: "{shown} von {total} Parametern"
+    clear_filters: Filter zurücksetzen
+    no_matches: Keine passenden Parameter.
+    edit_tags: Tags bearbeiten
+    add_tag: "Tag hinzufügen … (Enter)"
+    remove_tag: "Tag „{tag}“ entfernen"
   share:
     latest: Neuestes
     new_draft: Neuer Entwurf

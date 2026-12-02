@@ -3,75 +3,94 @@
   @title={{t "components.property_query.title"}}
   {{did-update this.onCollectionIdChanged this.collectionId}}
 >
-  <div class="property-query-wrapper">
-    {{#each this.selectedPropertyQuery as |property|}}
-      <div class="single-property-query">
-        <div class="code-snippet">
-          {{concat
-            property.title
-            " "
-            property.filter.operator
-            " "
-            property.filter.value
-          }}
+  {{#if this.selectedPropertyQuery.length}}
+    <div class="property-query-wrapper">
+      {{#each this.selectedPropertyQuery as |property|}}
+        <div class="single-property-query">
+          <div class="code-snippet">
+            {{concat
+              property.title
+              " "
+              property.filter.operator
+              " "
+              property.filter.value
+            }}
+          </div>
+          <a
+            href="javascript:void(0)"
+            aria-label={{t "components.property_query.remove_query"}}
+            {{on "click" (fn this.deleteQueryProperty property.id)}}
+          >
+            <FaIcon @icon="trash" />
+          </a>
         </div>
-        <a
-          href="javascript:void(0)"
-          {{on "click" (fn this.deleteQueryProperty property.id)}}
-        >
-          <FaIcon @icon="trash" />
-        </a>
-      </div>
-    {{else}}
-      <div>
-        {{t "components.property_query.no_params"}}
-      </div>
-    {{/each}}
+      {{/each}}
+    </div>
+  {{/if}}
+
+  {{! New condition in one compact row: property, operator, value, add. }}
+  <div class="property-query-new">
+    <@form.element
+      class="property-query-new__property"
+      @label={{t "components.property_query.query_property"}}
+      @invisibleLabel={{true}}
+    >
+      <PowerSelect
+        @options={{this.queryablePropertiesOptions}}
+        @selected={{this.selectedNewQueryProperty}}
+        @placeholder={{t "components.property_query.query_property"}}
+        @disabled={{this.isQueryBuildDisabled}}
+        @searchEnabled={{true}}
+        @searchField="title"
+        @onChange={{fn (mut this.selectedNewQueryProperty)}}
+        as |collection|
+      >
+        {{collection.title}}
+      </PowerSelect>
+    </@form.element>
+
+    <@form.element
+      class="property-query-new__operator"
+      @label={{t "components.property_query.query_property_operator"}}
+      @invisibleLabel={{true}}
+    >
+      <PowerSelect
+        @options={{this.currentQueryOperatorOptions}}
+        @selected={{this.newQueryOperator}}
+        @disabled={{not this.selectedNewQueryProperty}}
+        @onChange={{fn (mut this.newQueryOperator)}}
+        as |operator|
+      >
+        {{operator}}
+      </PowerSelect>
+    </@form.element>
+
+    <@form.element
+      class="property-query-new__value"
+      @label={{t "components.property_query.query_property_value"}}
+      @invisibleLabel={{true}}
+      @controlType={{this.newQueryValueControlType}}
+      @value={{this.newQueryValue}}
+      @onChange={{fn (mut this.newQueryValue)}}
+      as |el|
+    >
+      <el.control
+        placeholder={{t "components.property_query.query_property_value"}}
+        disabled={{not this.selectedNewQueryProperty}}
+      />
+    </@form.element>
+
+    <BsButton
+      @type="outline-secondary"
+      class="property-query-new__add"
+      title={{t "components.property_query.add_query"}}
+      aria-label={{t "components.property_query.add_query"}}
+      @onClick={{this.addNewQuery}}
+      disabled={{this.isAddNewQueryPropertyDisabled}}
+    >
+      <FaIcon @icon="plus" />
+    </BsButton>
   </div>
 
-  <@form.element @label={{t "components.property_query.query_property"}}>
-    <PowerSelect
-      @options={{this.queryablePropertiesOptions}}
-      @selected={{this.selectedNewQueryProperty}}
-      @disabled={{this.isQueryBuildDisabled}}
-      @searchEnabled={{true}}
-      @searchField="title"
-      @onChange={{fn (mut this.selectedNewQueryProperty)}}
-      as |collection|
-    >
-      {{collection.title}}
-    </PowerSelect>
-  </@form.element>
-
-  <@form.element
-    @label={{t "components.property_query.query_property_operator"}}
-  >
-    <PowerSelect
-      @options={{this.currentQueryOperatorOptions}}
-      @selected={{this.newQueryOperator}}
-      @disabled={{not this.selectedNewQueryProperty}}
-      @onChange={{fn (mut this.newQueryOperator)}}
-      as |operator|
-    >
-      {{operator}}
-    </PowerSelect>
-  </@form.element>
-
-  <@form.element
-    @label={{t "components.property_query.query_property_value"}}
-    @controlType={{this.newQueryValueControlType}}
-    @value={{this.newQueryValue}}
-    @onChange={{fn (mut this.newQueryValue)}}
-    as |el|
-  >
-    <el.control disabled={{not this.selectedNewQueryProperty}} />
-  </@form.element>
-
-  <BsButton
-    @type="secondary"
-    @onClick={{this.addNewQuery}}
-    disabled={{this.isAddNewQueryPropertyDisabled}}
-  >
-    {{t "components.property_query.add_query"}}
-  </BsButton>
+  {{yield}}
 </@acc.item>

@@ -13,5 +13,6 @@ export const NodeIconMap: Record<string, string> = {
   [NodeType.Folder]: 'folder',
   [NodeType.Ghost]: 'ghost',
   [NodeType.OgcApiFeatures]: 'storage',
+  [NodeType.UdpSources]: 'storage',
   [NodeType.SubModel]: 'account_tree',
 };

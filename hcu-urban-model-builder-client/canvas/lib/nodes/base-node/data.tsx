@@ -3,6 +3,7 @@ import { reactFlowNodeToNodeType, ReactFlowNodeType } from "../../declarations";
 import { Icon, IconNames } from "../../utils/icon.tsx";
 import { NodeParamsMapContext } from "../../context/node-params-map.tsx";
 import { Nodes, NodeType } from "hcu-urban-model-builder-backend";
+import { FeaturePreview } from '../feature-preview.tsx';
 
 // The app's own `data.*` field names (see each node type's .hbs form and
 // primitive-factory.ts), not the `simulation` package's constructor-argument
@@ -55,6 +56,19 @@ const tagsNodeMap: Record<string, (data: NodeData) => string[]> = {
   },
 
   [ReactFlowNodeType.OgcApiFeatures]: (data: NodeData) => {
+    const url = data.collectionId;
+    if (!url) {
+      return [];
+    }
+
+    const properties = data.query?.properties;
+    if (!properties || properties.length === 0) {
+      return [url];
+    }
+
+    return [url, properties.join(", ")];
+  },
+  [ReactFlowNodeType.UdpSources]: (data: NodeData) => {
     const url = data.collectionId;
     if (!url) {
       return [];
@@ -149,6 +163,10 @@ export const BaseNodeData = memo(({ id, type, data }: BaseNodeDataProps) => {
           {emberModel?.get("name")}
         </div>
       </div>
+
+      {(type === ReactFlowNodeType.OgcApiFeatures || type === ReactFlowNodeType.UdpSources) && (
+        <FeaturePreview nodeData={emberModel?.get('data') ?? {}} />
+      )}
 
       {tags.length > 0 && (
         <div className="react-flow__node-base__footer">

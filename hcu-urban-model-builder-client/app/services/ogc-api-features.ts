@@ -12,6 +12,10 @@ export default class OgcApiFeaturesService extends Service {
     return this.client.getCollections(apiId);
   }
 
+  async getServiceKind(apiId: string) {
+    return this.client.getServiceKind(apiId);
+  }
+
   async getQueryableProperties(apiId: string, collectionId: string) {
     return this.client.getQueryableProperties(apiId, collectionId);
   }

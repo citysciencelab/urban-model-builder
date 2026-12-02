@@ -10,6 +10,7 @@ import { tracked } from '@glimmer/tracking';
 import lookupValidator from 'ember-changeset-validations';
 import nodeValidator from 'hcu-urban-model-builder-client/validations/node-validator';
 import { TrackedChangeset } from 'hcu-urban-model-builder-client/utils/tracked-changeset';
+import { customPrimitiveLabel } from 'hcu-urban-model-builder-client/utils/primitive-labels';
 import { NodeIconMap } from 'hcu-urban-model-builder-client/utils/node-icon-map';
 import type EventBus from 'hcu-urban-model-builder-client/services/event-bus';
 import { service } from '@ember/service';
@@ -67,6 +68,13 @@ export default class FormComponent extends Component<FormSignature> {
       return null;
     }
     return decamelize(NodeType[this.record.type]!);
+  }
+
+  // Shown as written instead of the titleized type name (e.g. "OAF/ WFS").
+  get customPrimitiveTypeLabel() {
+    return this.record instanceof Node
+      ? customPrimitiveLabel(this.record.type)
+      : null;
   }
 
   get primitiveTypeIcon() {

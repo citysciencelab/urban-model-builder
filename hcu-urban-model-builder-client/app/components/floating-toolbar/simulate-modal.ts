@@ -56,6 +56,11 @@ enum ChartMode {
   Bar = 'bar',
 }
 
+enum ScatterView {
+  Chart = 'chart',
+  Map = 'map',
+}
+
 type SimulationResult = Awaited<
   ReturnType<SimulationAdapter<any>['getResults']>
 >;
@@ -66,6 +71,45 @@ type TimeSeriesDataset = Awaited<
 type ScatterPlotDataset = Awaited<
   ReturnType<FloatingToolbarSimulateModalComponent['getScatterPlotDataset']>
 >;
+
+export type ScatterPoint = { id: string; value: [number, number] | null };
+
+type ScatterDataset = {
+  type: string;
+  name: string;
+  label: string;
+  data: ScatterPoint[];
+  itemStyle?: { color?: string };
+};
+
+const isPointPair = (value: unknown): value is [number, number] =>
+  Array.isArray(value) &&
+  value.length >= 2 &&
+  typeof value[0] === 'number' &&
+  typeof value[1] === 'number';
+
+/**
+ * Reads one time step of a node's value as scatter points: a list of [x, y]
+ * pairs, or a keyed map of them (OGC coordinates with a data key field).
+ * Anything else returns null.
+ */
+export function toPointData(value: unknown): ScatterPoint[] | null {
+  if (Array.isArray(value)) {
+    return value.length > 0 && value.every(isPointPair)
+      ? value.map((point, index) => ({
+          id: String(index + 1),
+          value: [point[0], point[1]],
+        }))
+      : null;
+  }
+  if (value && typeof value === 'object') {
+    const entries = Object.entries(value);
+    return entries.length > 0 && entries.every(([, point]) => isPointPair(point))
+      ? entries.map(([id, point]) => ({ id, value: [point[0], point[1]] }))
+      : null;
+  }
+  return null;
+}
 
 type ChartSeries = {
   type: 'line';
@@ -108,7 +152,7 @@ export function clampDeviationCount(value: unknown): number {
 // without an explicit color are auto-assigned from this list in order, so we
 // replicate it to fill in real colors for the stored-results color picker
 // instead of guessing/hardcoding a single fallback color.
-const DEFAULT_CHART_COLOR_PALETTE = [
+export const DEFAULT_CHART_COLOR_PALETTE = [
   '#5470c6',
   '#91cc75',
   '#fac858',
@@ -191,6 +235,10 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
   @tracked activeTab: TabName = TabName.TimeSeries;
   @tracked tabNames = Object.values(TabName);
   @tracked chartMode: ChartMode = ChartMode.Line;
+  // The scatter tab draws its points either as an echarts chart or on a map.
+  @tracked scatterView: ScatterView = ScatterView.Chart;
+  // Time step the live scatter chart/map currently shows.
+  @tracked scatterStepIndex = 0;
   @tracked showScatterPlotTab = false;
   @tracked showStoredScatterPlotTab = false;
 
@@ -686,6 +734,35 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
     return this.chartMode === chartMode;
   }
 
+  @action isScatterViewActive(view: ScatterView) {
+    return this.scatterView === view;
+  }
+
+  @action switchScatterView(view: ScatterView) {
+    this.scatterView = view;
+  }
+
+  get isScatterMapShown() {
+    return (
+      this.activeTab === TabName.ScatterPlot &&
+      this.scatterView === ScatterView.Map
+    );
+  }
+
+  // Points of the live result's current time step, for the map view.
+  get liveScatterSeries() {
+    if (this.activeTab !== TabName.ScatterPlot) return null;
+    const dataset = this.currentDataset as ScatterPlotDataset | null;
+    return dataset?.series[this.scatterStepIndex] ?? null;
+  }
+
+  // Stored results show their last time step, like the stored scatter chart.
+  get storedScatterSeries() {
+    if (this.activeTab !== TabName.ScatterPlot) return null;
+    const dataset = this.storedCurrentDataset as ScatterPlotDataset | null;
+    return dataset?.series[dataset.times.length - 1] ?? null;
+  }
+
   @action isLiveTabVisible(tabName: TabName) {
     return tabName !== TabName.ScatterPlot || this.showScatterPlotTab;
   }
@@ -695,13 +772,17 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
   }
 
   // Scatter plots only make sense for output nodes that carry agent
-  // location/state data (Population nodes) - hide the tab entirely rather
-  // than showing an empty chart for results without any.
+  // location/state data (Population nodes) or a list of [x, y] points (e.g.
+  // OGC coordinates) - hide the tab entirely rather than showing an empty
+  // chart for results without any.
   private async isScatterPlotAvailable(
     result: SimulationResult | null | undefined,
   ): Promise<boolean> {
     if (!result) return false;
-    for (const nodeId of Object.keys(result.nodes)) {
+    for (const [nodeId, value] of Object.entries(result.nodes)) {
+      if (toPointData(value.series[0])) {
+        return true;
+      }
       const node = await this.store.findRecord<Node>('node', nodeId);
       if (node.type === NodeType.Population) {
         return true;
@@ -2424,6 +2505,7 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
       if (
         node.type !== NodeType.Flow &&
         node.type !== NodeType.OgcApiFeatures &&
+        node.type !== NodeType.UdpSources &&
         node.type !== NodeType.Population
       ) {
         if (this.isNumberArray(value.series)) {
@@ -2540,12 +2622,38 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
 
   @action
   async getScatterPlotDataset(simulateResult: SimulationResult) {
-    const series = [];
+    const series: ScatterDataset[][] = [];
+    let hasPointOutputs = false;
 
     for (const [nodeId, value] of Object.entries(simulateResult.nodes)) {
       const populationNode = await this.store.findRecord<Node>('node', nodeId);
 
       console.log(populationNode.name);
+
+      // Any other output whose value is a list of [x, y] pairs (e.g. OGC
+      // coordinates) becomes one point series per node and time step.
+      if (populationNode.type !== NodeType.Population) {
+        const chartColor = (populationNode.data as { chartColor?: string })
+          .chartColor;
+        (value.series as unknown[]).forEach((step, timeIndex) => {
+          const data = toPointData(step);
+          if (!data) return;
+          hasPointOutputs = true;
+          const dataset = {
+            type: 'scatter',
+            name: populationNode.name,
+            label: populationNode.name,
+            data,
+            ...(chartColor ? { itemStyle: { color: chartColor } } : {}),
+          };
+          if (series[timeIndex]) {
+            series[timeIndex]!.push(dataset);
+          } else {
+            series[timeIndex] = [dataset];
+          }
+        });
+        continue;
+      }
 
       const [edge] = (await populationNode.targetEdgesWithGhosts).filter(
         (edge) => edge.type === EdgeType.AgentPopulation,
@@ -2624,7 +2732,7 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
       }
     }
 
-    return { times: simulateResult.times, series };
+    return { times: simulateResult.times, series, hasPointOutputs };
   }
 
   @action
@@ -2633,6 +2741,12 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
       return;
     }
     const index = this.getDatasetIndex(this.currentDataset!.times);
+    if (
+      this.activeTab === TabName.ScatterPlot &&
+      this.scatterStepIndex !== index
+    ) {
+      this.scatterStepIndex = index;
+    }
 
     const optionsByIndex =
       this.tabNameToChartOptionByIndex[this.activeTab](index);
@@ -2798,17 +2912,26 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
     sourceDataset: TimeSeriesDataset | ScatterPlotDataset | null = this
       .currentDataset,
   ) {
-    const currentDataset = (sourceDataset as ScatterPlotDataset).series[index]!;
+    const scatterDataset = sourceDataset as ScatterPlotDataset;
+    const currentDataset = scatterDataset.series[index] ?? [];
+    // Geographic points (e.g. longitude 10, latitude 53) would be squeezed
+    // into a corner if the axes started at zero.
+    const axis = scatterDataset.hasPointOutputs ? { scale: true } : {};
     return {
       legend: {
         type: 'scroll',
         data: currentDataset.map((d) => d.name),
         top: 10,
       },
-      xAxis: {},
-      yAxis: {},
+      xAxis: axis,
+      yAxis: axis,
       tooltip: {
-        trigger: 'axis',
+        trigger: 'item',
+        formatter: (params: {
+          seriesName: string;
+          data: { id: string; value: [number, number] };
+        }) =>
+          `${echarts.format.encodeHTML(`${params.seriesName} ${params.data.id}`)}<br/>x: ${params.data.value[0]}, y: ${params.data.value[1]}`,
       },
       animation: false,
       series: currentDataset,

@@ -11,6 +11,13 @@ import { tracked } from '@glimmer/tracking';
 import type ModelsVersion from 'hcu-urban-model-builder-client/models/models-version';
 import type FeathersService from 'hcu-urban-model-builder-client/services/feathers';
 import type ScenarioSelectionService from 'hcu-urban-model-builder-client/services/scenario-selection';
+import type EmberReactConnectorService from 'hcu-urban-model-builder-client/services/ember-react-connector';
+import type Node from 'hcu-urban-model-builder-client/models/node';
+import { htmlSafe } from '@ember/template';
+import {
+  normalizeTag,
+  tagColor,
+} from 'hcu-urban-model-builder-client/utils/scenario-tags';
 
 export interface SidebarGeneralViewsScenariosSignature {
   // The arguments accepted by the component
@@ -31,6 +38,13 @@ export default class SidebarGeneralViewsScenariosComponent extends Component<Sid
   @service declare store: Store;
   @service declare feathers: FeathersService;
   @service declare scenarioSelection: ScenarioSelectionService;
+  @service declare emberReactConnector: EmberReactConnectorService;
+
+  // Search and tag filter only narrow what is shown; values are unaffected.
+  @tracked searchTerm = '';
+  @tracked activeTags: string[] = [];
+  // Node whose tags are being edited, if any.
+  @tracked tagEditorNodeId: string | null = null;
 
   @tracked defaultScenario: Scenario | null = null;
   @tracked scenarioValues: ScenariosValue[] = [];
@@ -119,8 +133,133 @@ export default class SidebarGeneralViewsScenariosComponent extends Component<Sid
     return Number(change ? change[0] : scenarioValue.value);
   }
 
-  nodeIdOf(scenarioValue: ScenariosValue) {
+  @action nodeIdOf(scenarioValue: ScenariosValue) {
     return scenarioValue.belongsTo('nodes').id() ?? '';
+  }
+
+  nodeOf(scenarioValue: ScenariosValue) {
+    return scenarioValue.belongsTo('nodes').value() as Node | null;
+  }
+
+  @action tagsOf(scenarioValue: ScenariosValue): string[] {
+    return (this.nodeOf(scenarioValue)?.data as { tags?: string[] })?.tags ?? [];
+  }
+
+  // Every tag used on this model's inputs, for the filter and suggestions.
+  get allTags() {
+    const tags = new Set(this.scenarioValues.flatMap((value) => this.tagsOf(value)));
+    return [...tags].sort((a, b) => a.localeCompare(b));
+  }
+
+  get visibleScenarioValues() {
+    const term = this.searchTerm.trim().toLowerCase();
+    return this.scenarioValues.filter((value) => {
+      const tags = this.tagsOf(value);
+      if (
+        this.activeTags.length &&
+        !this.activeTags.some((tag) => tags.includes(tag))
+      ) {
+        return false;
+      }
+      if (!term) return true;
+      const name = this.nodeOf(value)?.name?.toLowerCase() ?? '';
+      return (
+        name.includes(term) ||
+        tags.some((tag) => tag.toLowerCase().includes(term))
+      );
+    });
+  }
+
+  get isFiltering() {
+    return !!this.searchTerm.trim() || this.activeTags.length > 0;
+  }
+
+  @action updateSearch(event: Event) {
+    this.searchTerm = (event.target as HTMLInputElement).value;
+  }
+
+  @action clearFilters() {
+    this.searchTerm = '';
+    this.activeTags = [];
+  }
+
+  @action isTagActive(tag: string) {
+    return this.activeTags.includes(tag);
+  }
+
+  @action toggleTagFilter(tag: string) {
+    this.activeTags = this.isTagActive(tag)
+      ? this.activeTags.filter((active) => active !== tag)
+      : [...this.activeTags, tag];
+  }
+
+  @action tagStyle(tag: string) {
+    return htmlSafe(`--scenario-tag-color: ${tagColor(tag)}`);
+  }
+
+  // Tagged cards carry their first tag's colour as an accent stripe.
+  @action cardStyle(scenarioValue: ScenariosValue) {
+    const [tag] = this.tagsOf(scenarioValue);
+    return tag ? this.tagStyle(tag) : undefined;
+  }
+
+  @action isEditingTags(scenarioValue: ScenariosValue) {
+    return this.tagEditorNodeId === this.nodeIdOf(scenarioValue);
+  }
+
+  @action toggleTagEditor(scenarioValue: ScenariosValue) {
+    this.tagEditorNodeId = this.isEditingTags(scenarioValue)
+      ? null
+      : this.nodeIdOf(scenarioValue);
+  }
+
+  @action focusElement(element: HTMLElement) {
+    element.focus();
+  }
+
+  @action onTagInputKeydown(event: KeyboardEvent) {
+    if (event.key === 'Escape') {
+      this.tagEditorNodeId = null;
+    }
+  }
+
+  @action async addTag(scenarioValue: ScenariosValue, event: SubmitEvent) {
+    event.preventDefault();
+    const input = (event.target as HTMLFormElement).elements.namedItem(
+      'tag',
+    ) as HTMLInputElement;
+    const tag = normalizeTag(input.value);
+    input.value = '';
+    if (!tag) return;
+    // Reuse an existing tag's spelling, so "förderung" joins "Förderung".
+    const existing =
+      this.allTags.find((known) => known.toLowerCase() === tag.toLowerCase()) ??
+      tag;
+    const tags = this.tagsOf(scenarioValue);
+    if (tags.includes(existing)) return;
+    await this.saveTags(scenarioValue, [...tags, existing]);
+  }
+
+  @action async removeTag(scenarioValue: ScenariosValue, tag: string) {
+    await this.saveTags(
+      scenarioValue,
+      this.tagsOf(scenarioValue).filter((known) => known !== tag),
+    );
+    if (!this.allTags.includes(tag)) {
+      this.activeTags = this.activeTags.filter((active) => active !== tag);
+    }
+  }
+
+  private async saveTags(scenarioValue: ScenariosValue, tags: string[]) {
+    const node = this.nodeOf(scenarioValue);
+    if (!node) return;
+    const data: Record<string, unknown> = { ...(node.data ?? {}) };
+    if (tags.length) {
+      data['tags'] = tags;
+    } else {
+      delete data['tags'];
+    }
+    await this.emberReactConnector.save('node', node.id!, { data });
   }
 
   // Called after every manual change: once the values match a scenario, it

@@ -85,6 +85,7 @@ const nodeTypes = {
   [ReactFlowNodeType.Action]: BaseNode,
   [ReactFlowNodeType.Ghost]: GhostNode,
   [ReactFlowNodeType.OgcApiFeatures]: BaseNode,
+  [ReactFlowNodeType.UdpSources]: BaseNode,
   [ReactFlowNodeType.SubModel]: SubModelNode,
 } as const;
 

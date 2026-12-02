@@ -13,6 +13,10 @@ export class TrackedChangeset<T extends ModelLike> {
   @tracked isSaving = false;
 
   #dataProxy!: T;
+  // The values the form started from (or last saved). Saving writes back only
+  // what differs from it, so changes other parts of the app made to the record
+  // meanwhile (e.g. scenario tags, rename propagation) are not overwritten.
+  #baseline: Record<string, any> = {};
   model!: T;
 
   declare validator: (args: any) => true | any;
@@ -35,6 +39,7 @@ export class TrackedChangeset<T extends ModelLike> {
     this.model = model;
 
     this.#dataProxy = this.createChangeset(this.model!);
+    this.#baseline = Value.Clone({ ...this.#dataProxy });
 
     this.changesetBeforeHash = Value.Hash({ ...this.dataProxy });
 
@@ -106,11 +111,43 @@ export class TrackedChangeset<T extends ModelLike> {
   });
 
   private finalSaveTask = task({ enqueue: true }, async () => {
-    Object.assign(this.model!, Value.Clone(this.#dataProxy));
+    const values = Value.Clone({ ...this.#dataProxy }) as Record<string, any>;
+    const model = this.model as Record<string, any>;
+    for (const [key, value] of Object.entries(values)) {
+      const before = this.#baseline[key];
+      if (Value.Equal(value, before)) continue;
+      model[key] =
+        isPlainObject(value) && isPlainObject(before) && isPlainObject(model[key])
+          ? mergeChangedKeys(model[key], before, value)
+          : value;
+    }
 
     await this.model!.save();
+    this.#baseline = values;
     this.changesetBeforeHash = Value.Hash({ ...this.#dataProxy });
 
     this.isSaving = false;
   });
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value) && !(value instanceof Date);
+}
+
+// The record's current object with only the keys the form changed applied.
+function mergeChangedKeys(
+  current: Record<string, unknown>,
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+) {
+  const merged = { ...current };
+  for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    if (Value.Equal(after[key], before[key])) continue;
+    if (after[key] === undefined) {
+      delete merged[key];
+    } else {
+      merged[key] = after[key];
+    }
+  }
+  return merged;
 }
