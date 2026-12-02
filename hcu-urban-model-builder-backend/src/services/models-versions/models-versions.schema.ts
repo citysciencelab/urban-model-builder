@@ -36,7 +36,8 @@ export const modelsVersionsSchema = Type.Object(
     isLatest: Nullable(Type.Boolean()),
     algorithm: Nullable(Literals<AlgorithmType>('Euler', 'RK4')),
     globals: Nullable(Type.String()),
-    customUnits: Nullable(Type.Object({ data: Type.Record(Type.String(), Type.Array(Type.Number())) })),
+    autoSimulate: Type.Optional(Type.Boolean()),
+    customUnits: Nullable(Type.Object({ data: Type.Record(Type.String(), Type.Array(Type.String())) })),
     ogcEndpoints: Nullable(Type.Array(ogcEndpointSchema)),
     createdBy: Nullable(Type.String({ format: 'uuid' })),
     publishedBy: Nullable(Type.String({ format: 'uuid' })),
@@ -76,6 +77,7 @@ export const modelsVersionsDataSchema = Type.Pick(
     'algorithm',
     'globals',
     'ogcEndpoints',
+    'autoSimulate',
     'publishedToUMPAt'
   ],
   {
@@ -104,6 +106,7 @@ export const modelsVersionsQueryProperties = Type.Pick(modelsVersionsSchema, [
   'timeLength',
   'algorithm',
   'globals',
+  'autoSimulate',
   'createdAt',
   'publishedToUMPAt',
   'publishedToUMPApprovedAt'
@@ -139,3 +142,22 @@ export const modelsVersionsLeaveChannelDataValidator = getValidator(
   modelsVersionsLeaveChannelDataSchema,
   dataValidator
 )
+
+export const modelsVersionsExportSchema = Type.Object(
+  {
+    id: Type.String({ format: 'uuid' })
+  },
+  { $id: 'ModelsVersionsExport', additionalProperties: false }
+)
+export type ModelsVersionsExport = Static<typeof modelsVersionsExportSchema>
+export const modelsVersionsExportValidator = getValidator(modelsVersionsExportSchema, dataValidator)
+
+export const modelsVersionsImportSchema = Type.Object(
+  {
+    id: Type.String({ format: 'uuid' }),
+    payload: Type.Any()
+  },
+  { $id: 'ModelsVersionsImport', additionalProperties: false }
+)
+export type ModelsVersionsImport = Static<typeof modelsVersionsImportSchema>
+export const modelsVersionsImportValidator = getValidator(modelsVersionsImportSchema, dataValidator)

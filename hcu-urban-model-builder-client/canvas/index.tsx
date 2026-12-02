@@ -30,6 +30,7 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { BaseNode } from "./lib/nodes/base-node.tsx";
+import { SubModelNode } from "./lib/nodes/sub-model-node.tsx";
 import { FlowTransitionEdge } from "./lib/edges/flow-tranistion.tsx";
 import { ArrowNode } from "./lib/nodes/arrow-node.tsx";
 import { FolderNode } from "./lib/nodes/folder-node.tsx";
@@ -53,10 +54,23 @@ import { GhostNode } from "./lib/nodes/ghost-node.tsx";
 import { EditableEdge } from "./lib/edges/editable.tsx";
 import { useEmberEventListeners } from "./lib/utils/use-ember-event-listeners.ts";
 import { NodeParamsMapProvider } from "./lib/context/node-params-map.tsx";
+import { NodeType } from "hcu-urban-model-builder-backend";
+import {
+  applyContainerEdgeVisibility,
+  applyContainerVisibility,
+  CANVAS_EDGE_Z_INDEX,
+} from "./lib/utils/container-visibility.ts";
+import {
+  applyValidationErrors,
+  changesRequireValidation,
+} from "./lib/utils/validation.ts";
 
 type FlowOptions = {
   disabled?: boolean;
 };
+
+// Lower values allow users to zoom further out. React Flow's default is 0.5.
+const CANVAS_MIN_ZOOM = 0.1;
 
 const nodeTypes = {
   [ReactFlowNodeType.Stock]: BaseNode,
@@ -71,6 +85,7 @@ const nodeTypes = {
   [ReactFlowNodeType.Action]: BaseNode,
   [ReactFlowNodeType.Ghost]: GhostNode,
   [ReactFlowNodeType.OgcApiFeatures]: BaseNode,
+  [ReactFlowNodeType.SubModel]: SubModelNode,
 } as const;
 
 const edgesTypes = {
@@ -89,17 +104,68 @@ function Flow({
   const nodeActions = useContext(EmberReactConnectorContext);
   useEmberEventListeners();
 
-  const [nodes, setNodes] = useState(() =>
-    [...initialNodes]?.sort(sortNodeModels).map((n) => ({ ...n.raw })),
+  const isInternalSubModelNode = (node: any) =>
+    Boolean(node.data?.isSubModelInternal);
+  const internalNodeIds = new Set(
+    initialNodes.filter(isInternalSubModelNode).map((node) => node.id),
   );
 
-  const [edges, setEdges] = useState(() =>
-    initialEdges.map((e) => {
-      return {
-        ...e.raw,
-      };
-    }),
+  const [nodes, setNodes] = useState<any[]>(() =>
+    applyContainerVisibility(
+      [...initialNodes]
+        .filter((node) => !isInternalSubModelNode(node))
+        .sort(sortNodeModels)
+        .map((n) => ({ ...n.raw })),
+    ),
   );
+
+  const [edges, setEdges] = useState<any[]>(() =>
+    applyContainerEdgeVisibility(
+      initialEdges
+        .filter(
+          (edge) =>
+            !internalNodeIds.has(edge.source.id) &&
+            !internalNodeIds.has(edge.target.id),
+        )
+        .map((e) => {
+          return {
+            ...e.raw,
+          };
+        }),
+      nodes,
+    ),
+  );
+  const validationTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+
+  const validateNodes = useCallback(() => {
+    if (validationTimeoutRef.current) {
+      clearTimeout(validationTimeoutRef.current);
+    }
+
+    validationTimeoutRef.current = setTimeout(async () => {
+      const errors = await nodeActions.validateModel();
+      // null: a newer check superseded this one and will set the markers.
+      if (!errors) return;
+      setNodes((nds) => applyValidationErrors(nds, errors));
+    }, 350);
+  }, [nodeActions]);
+
+  useEffect(() => {
+    validateNodes();
+    return () => {
+      if (validationTimeoutRef.current) {
+        clearTimeout(validationTimeoutRef.current);
+      }
+      nodeActions.cancelModelValidation();
+    };
+  }, [nodeActions, validateNodes]);
+
+  useEffect(() => {
+    nodeActions.eventBus.on("model:validate", validateNodes);
+    return () => nodeActions.eventBus.off("model:validate", validateNodes);
+  }, [nodeActions, validateNodes]);
 
   const [connectionLineType, setConnectionLineType] = useState(
     ConnectionLineType.Bezier,
@@ -150,20 +216,29 @@ function Flow({
       setNodes((nds) => {
         return applyNodeChanges(changes, nds);
       });
+      if (changesRequireValidation(changes)) {
+        validateNodes();
+      }
     },
-    [rfInstance],
+    [rfInstance, validateNodes],
   );
 
-  const onEdgesChange = useCallback((changes: EdgeChange[]) => {
-    for (const change of changes) {
-      if (change.type === "remove") {
-        if (flowOptions.disabled) return;
-        nodeActions.delete("edge", change.id);
+  const onEdgesChange = useCallback(
+    (changes: EdgeChange[]) => {
+      for (const change of changes) {
+        if (change.type === "remove") {
+          if (flowOptions.disabled) return;
+          nodeActions.delete("edge", change.id);
+        }
       }
-    }
 
-    setEdges((eds) => applyEdgeChanges(changes, eds));
-  }, []);
+      setEdges((eds) => applyEdgeChanges(changes, eds));
+      if (changesRequireValidation(changes)) {
+        validateNodes();
+      }
+    },
+    [validateNodes],
+  );
 
   const getTmpEdgeId = (params: Connection) =>
     `tmp_source-${params.source}_target-${params.target}`;
@@ -197,6 +272,7 @@ function Flow({
       const tmpEdge: Edge = {
         type: type,
         id: tmpEdgeId,
+        zIndex: CANVAS_EDGE_Z_INDEX,
         ...params,
       };
 
@@ -210,21 +286,87 @@ function Flow({
         targetHandle: params.targetHandle,
       });
 
-      setEdges((eds) =>
-        eds
-          .filter((e) => e.id !== tmpEdgeId)
-          .concat({
-            ...newEdge.raw,
-          }),
+      // A SubModel handle represents one hidden, cloned output primitive. Store
+      // that primitive's actual name in the target formula, never the visible
+      // wrapper name. This makes a new canvas connection executable at once.
+      const nodeModels = nodeActions.peekAll("node");
+      const sourceModel = nodeModels.find(
+        (node: any) => node.id === params.source,
       );
+      const targetModel = nodeModels.find(
+        (node: any) => node.id === params.target,
+      );
+      if (
+        sourceModel?.type === NodeType.SubModel &&
+        params.sourceHandle?.startsWith("submodel-output-") &&
+        targetModel
+      ) {
+        const outputId = params.sourceHandle.replace("submodel-output-", "");
+        const output = sourceModel.data?.outputs?.find(
+          (item: any) => item.id === outputId,
+        );
+        const internalOutput =
+          output?.internalNodeId &&
+          nodeModels.find((node: any) => node.id === output.internalNodeId);
+        // These are the app's own `data.*` field names (see each node type's
+        // .hbs form + primitive-factory.ts), not the `simulation` package's
+        // own constructor-argument names (which, e.g. for Stock, is "initial"
+        // while the field actually persisted in our data is "value").
+        const valueKey: Record<number, string> = {
+          [NodeType.Variable]: "value",
+          [NodeType.Stock]: "value",
+          [NodeType.Flow]: "rate",
+          [NodeType.State]: "startActive",
+          [NodeType.Transition]: "value",
+          [NodeType.Action]: "value",
+        };
+        const key = valueKey[targetModel.type];
+        if (internalOutput && key) {
+          const visibleReference = `[${sourceModel.name}]`;
+          const internalReference = `[${internalOutput.name}]`;
+          const currentValue = String(targetModel.data?.[key] ?? "");
+          const nextValue = currentValue.includes(visibleReference)
+            ? currentValue.split(visibleReference).join(internalReference)
+            : currentValue.trim()
+              ? currentValue
+              : internalReference;
+          if (nextValue !== currentValue) {
+            await nodeActions.save("node", targetModel.id, {
+              data: { ...targetModel.data, [key]: nextValue },
+            });
+          }
+        }
+      }
+
+      setEdges((eds) =>
+        applyContainerEdgeVisibility(
+          Array.from(
+            new Map(
+              eds
+                .filter((e) => e.id !== tmpEdgeId && e.id !== newEdge.id)
+                .concat({
+                  ...newEdge.raw,
+                })
+                .map((edge) => [edge.id, edge]),
+            ).values(),
+          ),
+          rfInstance.getNodes(),
+        ),
+      );
+      validateNodes();
     },
-    [setEdges],
+    [rfInstance, setEdges, validateNodes],
   );
 
   const onReconnect = useCallback(
     async (oldEdge: Edge, newConnection: Connection) => {
       setEdges((els) =>
-        reconnectEdge(oldEdge, newConnection, els, { shouldReplaceId: false }),
+        applyContainerEdgeVisibility(
+          reconnectEdge(oldEdge, newConnection, els, {
+            shouldReplaceId: false,
+          }),
+          rfInstance.getNodes(),
+        ),
       );
 
       await nodeActions.save("edge", oldEdge.id, {
@@ -234,7 +376,86 @@ function Flow({
         targetHandle: newConnection.targetHandle,
       });
     },
-    [],
+    [rfInstance],
+  );
+
+  const removeReferenceFromTarget = useCallback(
+    async (edge: Edge, isReference: boolean) => {
+      if (!isReference) return;
+      const nodeModels = nodeActions.peekAll("node");
+      const sourceModel = nodeModels.find(
+        (node: any) => node.id === edge.source,
+      );
+      const targetModel = nodeModels.find(
+        (node: any) => node.id === edge.target,
+      );
+      if (!sourceModel || !targetModel) return;
+
+      let referenceName = sourceModel.name;
+      if (
+        sourceModel.type === NodeType.SubModel &&
+        edge.sourceHandle?.startsWith("submodel-output-")
+      ) {
+        const outputId = edge.sourceHandle.replace("submodel-output-", "");
+        const output = sourceModel.data?.outputs?.find(
+          (item: any) => item.id === outputId,
+        );
+        const internalOutput =
+          output?.internalNodeId &&
+          nodeModels.find((node: any) => node.id === output.internalNodeId);
+        referenceName = internalOutput?.name || referenceName;
+      } else if (sourceModel.isGhost) {
+        referenceName = sourceModel.get("ghostParent.name") || referenceName;
+      }
+
+      const valueKey: Partial<Record<NodeType, string>> = {
+        [NodeType.Variable]: "value",
+        [NodeType.Stock]: "value",
+        [NodeType.Flow]: "rate",
+        [NodeType.State]: "startActive",
+        [NodeType.Transition]: "value",
+        [NodeType.Action]: "value",
+      };
+      const key = valueKey[targetModel.type as NodeType];
+      if (!key || !referenceName) return;
+
+      const reference = `[${referenceName}]`;
+      const currentValue = String(targetModel.data?.[key] ?? "");
+      if (!currentValue.includes(reference)) return;
+
+      await nodeActions.save("node", targetModel.id, {
+        data: {
+          ...targetModel.data,
+          [key]: currentValue.split(reference).join("0"),
+        },
+      });
+    },
+    [nodeActions],
+  );
+
+  const onReconnectEnd = useCallback(
+    async (
+      _event: MouseEvent | TouchEvent,
+      edge: Edge,
+      fixedHandleType: "source" | "target",
+      connectionState: FinalConnectionState,
+    ) => {
+      const fixedNodeId =
+        fixedHandleType === "source" ? edge.source : edge.target;
+      if (connectionState.toNode?.id !== fixedNodeId) return;
+
+      const edgeModel = nodeActions
+        .peekAll("edge")
+        .find((candidate: any) => candidate.id === edge.id);
+      const isReference = Boolean(edgeModel?.isReference);
+      setEdges((currentEdges) =>
+        currentEdges.filter((candidate) => candidate.id !== edge.id),
+      );
+      await nodeActions.delete("edge", edge.id);
+      await removeReferenceFromTarget(edge, isReference);
+      validateNodes();
+    },
+    [nodeActions, removeReferenceFromTarget, validateNodes],
   );
 
   const onDragOver = useCallback((event: DragEvent<HTMLDivElement>) => {
@@ -284,7 +505,7 @@ function Flow({
 
   const onNodeDragStop = useCallback(
     async (_e: DragEvent<HTMLDivElement>, node: Node) => {
-      const agentOrFolderNodes = rfInstance
+      const containerNodes = rfInstance
         .getNodes()
         .filter(
           (n) =>
@@ -294,7 +515,7 @@ function Flow({
       const [intersection] = rfInstance.getIntersectingNodes(
         node,
         true,
-        agentOrFolderNodes,
+        containerNodes,
       );
 
       let nodeChangeData = null;
@@ -334,11 +555,13 @@ function Flow({
         );
 
         await nodeActions.save("node", node.id, nodeChangeData);
+        // A new parent can move the node into or out of an agent.
+        validateNodes();
       } else {
         setNodes((ns) => ns.map((n) => ({ ...n, className: "" })));
       }
     },
-    [rfInstance],
+    [rfInstance, validateNodes],
   );
 
   const [connectingHandle, setConnectingHandle] =
@@ -434,6 +657,7 @@ function Flow({
       onConnectEnd={onConnectionEnd}
       onConnect={onConnect}
       onReconnect={onReconnect}
+      onReconnectEnd={onReconnectEnd}
       onNodeDrag={onNodeDrag}
       onNodeDragStop={onNodeDragStop}
       onDragOver={onDragOver}
@@ -443,11 +667,14 @@ function Flow({
       edgeTypes={edgesTypes}
       connectionLineType={connectionLineType}
       edgesFocusable={!flowOptions.disabled}
+      elevateEdgesOnSelect={false}
+      elevateNodesOnSelect={false}
       nodesDraggable={!flowOptions.disabled}
       nodesConnectable={!flowOptions.disabled}
       nodesFocusable={!flowOptions.disabled}
       deleteKeyCode={["Backspace", "Delete"]}
       panOnDrag={true}
+      minZoom={CANVAS_MIN_ZOOM}
       fitView
       className={
         connectingHandle ? `connecting-from-${connectingHandle.handleType}` : ""

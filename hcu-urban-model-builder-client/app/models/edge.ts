@@ -26,6 +26,8 @@ export default class Edge extends Model {
 
   @attr() declare points: { data: { id: string; x: number; y: number }[] };
 
+  @attr('boolean', { defaultValue: false }) declare isReference: boolean;
+
   @attr('date') declare createdAt: Date;
   @attr('date') declare updatedAt: Date;
 
@@ -39,7 +41,7 @@ export default class Edge extends Model {
       sourceHandle: this.sourceHandle,
       targetHandle: this.targetHandle,
       reconnectable: this.reconnectable,
-      zIndex: 1001,
+      zIndex: 1,
       markerEnd: {
         type: MarkerType.Arrow,
         strokeWidth: 1.5,

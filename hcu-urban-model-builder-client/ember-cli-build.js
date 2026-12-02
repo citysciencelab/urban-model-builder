@@ -20,6 +20,14 @@ module.exports = function (defaults) {
       importBootstrapCSS: false,
       insertEmberWormholeElementToDom: false,
     },
+    sassOptions: {
+      // Bootstrap 5 and the Ember style addons still depend on Sass's shared
+      // global scope. A mechanical @use migration makes their variables and
+      // mixins undefined, so defer it until those dependencies support modules.
+      // Keep all unrelated deprecations visible.
+      quietDeps: true,
+      silenceDeprecations: ['global-builtin', 'import'],
+    },
     'ember-fetch': {
       nativePromise: true,
     },

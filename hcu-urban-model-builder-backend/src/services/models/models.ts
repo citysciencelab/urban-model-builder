@@ -20,7 +20,16 @@ import {
   modelsCloneVersionSchema,
   modelsCloneVersionResolver,
   modelsCloneVersionValidator,
-  ModelsPublish
+  modelsExportValidator,
+  modelsExportResolver,
+  modelsImportValidator,
+  modelsImportResolver,
+  ModelsPublish,
+  simulationResultCreateValidator,
+  simulationResultsFindValidator,
+  simulationResultRenameValidator,
+  simulationResultAddRunValidator,
+  simulationResultRemoveValidator
 } from './models.schema.js'
 
 import type { Application, HookContext } from '../../declarations.js'
@@ -37,6 +46,7 @@ import { initModelsUsers } from '../../hooks/init-models-users.js'
 import { checkPublishPermissionsAndState } from './hooks/check-publish-permissions-and-state.js'
 import { checkClonePermissionsAndState } from './hooks/check-clone-permissions-and-state.js'
 import { checkNewDraftPermissionsAndState } from './hooks/check-new-draft-permissions-and-state.js'
+import { checkModelPermission } from '../../hooks/check-model-permission.js'
 import _ from 'lodash'
 import { Roles } from '../../client.js'
 
@@ -113,7 +123,23 @@ export const models = (app: Application) => {
         schemaHooks.validateData(modelsCloneVersionValidator),
         schemaHooks.resolveData(modelsCloneVersionResolver),
         iff(isProvider('external'), checkClonePermissionsAndState)
-      ]
+      ],
+      exportModel: [
+        schemaHooks.validateData(modelsExportValidator),
+        schemaHooks.resolveData(modelsExportResolver),
+        // Export requires an explicit role on the model (owner/collaborator/viewer),
+        // not just that the model happens to be publicly published.
+        checkModelPermission('data.id', 'models', Roles.viewer)
+      ],
+      importModel: [
+        schemaHooks.validateData(modelsImportValidator),
+        schemaHooks.resolveData(modelsImportResolver)
+      ],
+      saveSimulationResult: [schemaHooks.validateData(simulationResultCreateValidator)],
+      findSimulationResults: [schemaHooks.validateData(simulationResultsFindValidator)],
+      renameSimulationResult: [schemaHooks.validateData(simulationResultRenameValidator)],
+      addSimulationResultRun: [schemaHooks.validateData(simulationResultAddRunValidator)],
+      deleteSimulationResult: [schemaHooks.validateData(simulationResultRemoveValidator)]
     },
     after: {
       all: [],

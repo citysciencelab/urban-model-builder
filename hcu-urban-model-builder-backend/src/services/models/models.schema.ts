@@ -138,3 +138,70 @@ export const modelsCloneVersionSchema = Type.Object(
 export type ModelsCloneVersion = Static<typeof modelsCloneVersionSchema>
 export const modelsCloneVersionValidator = getValidator(modelsCloneVersionSchema, dataValidator)
 export const modelsCloneVersionResolver = resolve<ModelsCloneVersion, HookContext<ModelsService>>({})
+
+export const modelsExportSchema = Type.Object(
+  {
+    id: Type.String({ format: 'uuid' })
+  },
+  { $id: 'ModelsExport', additionalProperties: false }
+)
+export type ModelsExport = Static<typeof modelsExportSchema>
+export const modelsExportValidator = getValidator(modelsExportSchema, dataValidator)
+export const modelsExportResolver = resolve<ModelsExport, HookContext<ModelsService>>({})
+
+export const modelsImportSchema = Type.Object(
+  {
+    payload: Type.Any(),
+    internalName: Type.Optional(Type.String())
+  },
+  { $id: 'ModelsImport', additionalProperties: false }
+)
+export type ModelsImport = Static<typeof modelsImportSchema>
+export const modelsImportValidator = getValidator(modelsImportSchema, dataValidator)
+export const modelsImportResolver = resolve<ModelsImport, HookContext<ModelsService>>({})
+
+export const simulationResultCreateSchema = Type.Object({
+  modelsVersionsId: Type.String({ format: 'uuid' }),
+  // The preset selected when the simulation was started. Its name is stored
+  // with the result, so it stays readable after the preset is deleted.
+  scenariosId: Type.Optional(Type.String({ format: 'uuid' })),
+  scenarioName: Type.Optional(Type.String({ minLength: 1, maxLength: 255 })),
+  name: Type.Optional(Type.String({ minLength: 1, maxLength: 255 })),
+  scenario: Type.Record(Type.String(), Type.Number()),
+  result: Type.Any()
+})
+export type SimulationResultCreate = Static<typeof simulationResultCreateSchema>
+export const simulationResultCreateValidator = getValidator(simulationResultCreateSchema, dataValidator)
+
+export const simulationResultsFindSchema = Type.Object({
+  modelsVersionsId: Type.String({ format: 'uuid' }),
+  // Only this result (still scoped to the model version).
+  id: Type.Optional(Type.String({ format: 'uuid' })),
+  // Leave out the (large) result data and report its number of runs instead.
+  summary: Type.Optional(Type.Boolean()),
+  $skip: Type.Optional(Type.Integer({ minimum: 0 })),
+  $limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 100 }))
+})
+export type SimulationResultsFind = Static<typeof simulationResultsFindSchema>
+export const simulationResultsFindValidator = getValidator(simulationResultsFindSchema, dataValidator)
+
+export const simulationResultRenameSchema = Type.Object({
+  id: Type.String({ format: 'uuid' }),
+  name: Type.String({ minLength: 1, maxLength: 255 })
+})
+export type SimulationResultRename = Static<typeof simulationResultRenameSchema>
+export const simulationResultRenameValidator = getValidator(simulationResultRenameSchema, dataValidator)
+
+export const simulationResultAddRunSchema = Type.Object({
+  id: Type.String({ format: 'uuid' }),
+  run: Type.Any(),
+  scenario: Type.Record(Type.String(), Type.Number())
+})
+export type SimulationResultAddRun = Static<typeof simulationResultAddRunSchema>
+export const simulationResultAddRunValidator = getValidator(simulationResultAddRunSchema, dataValidator)
+
+export const simulationResultRemoveSchema = Type.Object({
+  id: Type.String({ format: 'uuid' })
+})
+export type SimulationResultRemove = Static<typeof simulationResultRemoveSchema>
+export const simulationResultRemoveValidator = getValidator(simulationResultRemoveSchema, dataValidator)

@@ -35,6 +35,7 @@ export default class ModelsVersion extends Model {
   @attr('string') declare timeUnits: string;
   @attr('string') declare algorithm: string;
   @attr('string') declare globals: string;
+  @attr('boolean') declare autoSimulate: boolean;
 
   @attr() declare customUnits: { data: { [key: string]: string[] } };
 
@@ -97,6 +98,11 @@ export default class ModelsVersion extends Model {
 
   get canShare() {
     return this.role >= Roles.co_owner;
+  }
+
+  // Named scenarios (presets) are created and deleted by the owner only.
+  get canManageScenarios() {
+    return this.role >= Roles.owner;
   }
 
   get canClone() {

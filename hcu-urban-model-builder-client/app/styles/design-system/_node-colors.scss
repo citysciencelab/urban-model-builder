@@ -11,6 +11,7 @@ $node-color-map: (
   "converter": #225f50,
   "ogc-api-features": #c1a7cd,
   "folder": #686868,
+  "sub-model": #8e5991,
   "state": #fbe094,
   "transition": #ffae33,
   "action": #584560,
@@ -20,12 +21,13 @@ $node-color-map: (
 
 // Fills that are dark enough to need `node-on-dark` text. All other fills take
 // `node-on-light`.
-$node-types-on-dark: ("stock", "action", "converter", "folder");
+$node-types-on-dark: ("stock", "action", "converter", "folder", "sub-model");
 
 // Types whose header is filled with the type colour. All others have a paper
 // header and are told apart by border colour and form.
 $node-types-with-colored-header: (
   "stock",
+  "sub-model",
   "state",
   "action",
   "population",
@@ -41,6 +43,7 @@ $node-radius-map: (
   "action": var(--radius-node),
   "ogc-api-features": var(--radius-node),
   "state": var(--radius-soft),
+  "sub-model": var(--radius-node),
 );
 
 // Line variants: light node colours darkened to at least 4.3:1 on paper so

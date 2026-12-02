@@ -133,6 +133,133 @@ $force-width: 1200px;
   padding: var(--s-2);
 }
 
+// A visually-grouped segment of related simulate controls (name, run
+// button, deviation count) so they read as one unit inside the floating
+// toolbar instead of three loose, unrelated fields.
+.toolbar__group {
+  display: flex;
+  align-items: center;
+  gap: get-spacer(2);
+
+  .btn {
+    white-space: nowrap;
+  }
+}
+
+// Only draw the divider when the "+" primitives button actually rendered
+// before it (it's hidden entirely when the model isn't editable), so the
+// group doesn't end up with a stray line at the start of the toolbar.
+.toolbar__container > .toolbar__group:not(:first-child) {
+  padding-left: get-spacer(2);
+  margin-left: get-spacer(1);
+  border-left: var(--linie-haar) solid var(--grau-85);
+}
+
+.toolbar__field {
+  display: flex;
+  align-items: center;
+  gap: get-spacer(1);
+  height: var(--hit-target);
+  padding: 0 get-spacer(3);
+  background-color: var(--paper);
+  border: var(--linie-haar) solid var(--ink);
+  border-radius: 0;
+  cursor: text;
+
+  // The inner input drops its own ring; the field carries it instead.
+  &:focus-within {
+    outline: var(--linie-fokus) solid var(--ink);
+    outline-offset: 2px;
+  }
+
+  &--compact {
+    padding-right: get-spacer(2);
+  }
+}
+
+.toolbar__field-icon {
+  flex-shrink: 0;
+  color: var(--grau-55);
+}
+
+.simulation-toolbar__name,
+.simulation-toolbar__deviation-count {
+  @include plan-value;
+
+  height: 100%;
+  color: var(--ink);
+  padding: 0;
+  border: 0;
+  background: transparent;
+
+  &:focus,
+  &:focus-visible {
+    outline: none;
+    box-shadow: none;
+  }
+}
+
+.simulation-toolbar__name {
+  width: 9rem;
+}
+
+.simulation-toolbar__deviation-count {
+  width: 2.5rem;
+  text-align: center;
+}
+
+.simulation-batch-progress {
+  position: fixed;
+  right: get-spacer(4);
+  bottom: get-spacer(4);
+  z-index: $zindex-toast;
+  display: flex;
+  align-items: center;
+  gap: get-spacer(3);
+  min-width: 19rem;
+  padding: get-spacer(3) get-spacer(4);
+  background: var(--paper);
+  border: var(--linie-kante) solid var(--ink);
+  border-radius: 0;
+  box-shadow: var(--schatten-hart);
+
+  strong,
+  small {
+    display: block;
+  }
+
+  strong {
+    @include ui-strong;
+  }
+
+  small {
+    @include plan-meta;
+
+    margin-top: get-spacer(1);
+    color: var(--grau-meta);
+  }
+}
+
+.simulation-batch-progress__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.simulation-batch-progress__track {
+  height: 4px;
+  margin-top: get-spacer(2);
+  overflow: hidden;
+  background: var(--paper-2);
+  border-radius: 0;
+}
+
+.simulation-batch-progress__bar {
+  height: 100%;
+  background: var(--ink);
+  border-radius: 0;
+  transition: width var(--motion-duration) var(--motion-ease);
+}
+
 .node-toolbar__node {
   background-color: var(--paper);
   border: var(--linie-node) solid var(--ink);
@@ -257,12 +384,30 @@ a.disabled,
 
 .formula__linked {
   list-style-type: none;
-  padding: 0;
+  padding: get-spacer(2);
   margin: 0;
-  margin-top: get-spacer(2);
-  gap: get-spacer(2);
+  margin-top: get-spacer(1);
+  gap: get-spacer(1);
   display: flex;
   flex-wrap: wrap;
+  background-color: var(--paper-2);
+  border-radius: 0;
+
+  li {
+    margin: 0;
+    line-height: 1;
+  }
+}
+
+.formula__linked-heading {
+  margin: get-spacer(3) 0 0;
+}
+
+.formula__linked-heading,
+.sidebar__content .form-label {
+  @include plan-label;
+
+  color: var(--grau-meta);
 }
 
 .formula__add-linked {
@@ -271,6 +416,8 @@ a.disabled,
   overflow: hidden;
   max-width: 10rem;
   display: inline-block;
+  font-size: 0.75rem;
+  padding: 0.3rem 0.55rem;
 }
 
 .formula__wrapper {
@@ -356,8 +503,1155 @@ a.disabled,
   flex: 1;
 }
 
+.simulate-model__chart-mode-controls {
+  display: flex;
+  gap: get-spacer(1);
+  justify-content: flex-end;
+  margin: get-spacer(2) 0;
+}
+
+.simulation-batch-run-select {
+  display: flex;
+  align-items: center;
+  gap: get-spacer(2);
+  margin-right: auto;
+
+  span {
+    white-space: nowrap;
+  }
+}
+
 .simulate-model__error-node__select-link {
   text-decoration: none;
+}
+
+.simulate-chart-colors-menu {
+  min-width: 200px;
+  max-height: 320px;
+  overflow-y: auto;
+  padding: get-spacer(2) get-spacer(3);
+}
+
+.simulate-chart-colors-menu__title {
+  margin-bottom: get-spacer(2);
+  color: var(--grau-meta);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.simulate-chart-colors-menu__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: get-spacer(2);
+  margin-bottom: get-spacer(1);
+  cursor: pointer;
+
+  input[type="color"] {
+    width: 1.75rem;
+    height: 1.75rem;
+    padding: 0;
+    border: 1px solid var(--grau-85);
+    border-radius: 0;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+}
+
+.simulate-chart-colors-menu__label {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.simulate-chart-colors-menu__reset {
+  margin-top: get-spacer(1);
+  padding-left: 0;
+}
+
+.simulate-model__chart-wrapper {
+  position: relative;
+  min-height: 400px;
+}
+
+.simulate-model__chart-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--paper) 70%, transparent);
+}
+
+.simulate-model__chart-container--zoomable {
+  cursor: pointer;
+  border-radius: 0;
+  transition: box-shadow var(--motion-duration) var(--motion-ease);
+
+  &:hover {
+    box-shadow: 0 0 0 1px var(--ink);
+  }
+}
+
+.simulate-chart-zoom-modal .modal-dialog {
+  width: 95vw;
+  max-width: 95vw;
+  height: 90vh;
+  margin: 5vh auto;
+}
+
+.simulate-chart-zoom-modal .modal-content {
+  height: 100%;
+}
+
+.simulate-chart-zoom-modal .modal-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+
+.simulate-chart-zoom__chart-container {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+$chart-editor-toggle-size: 1.75rem;
+
+// Zoomed chart + chart editor sidebar side by side. On narrow screens the
+// open sidebar overlays the chart instead of squeezing it to nothing.
+.chart-editor {
+  position: relative;
+  display: flex;
+  flex: 1;
+  gap: get-spacer(2);
+  min-height: 0;
+  overflow: hidden;
+}
+
+.chart-editor-sidebar {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  // Collapsed it holds only the toggle; the width has to cover the padding
+  // and border too, or the .chart-editor overflow clips the button's edge.
+  // The small right padding keeps the focus ring visible as well.
+  width: calc(
+    #{$chart-editor-toggle-size} + #{get-spacer(2)} + #{get-spacer(1)} + #{var(
+        --linie-haar
+      )}
+  );
+  min-height: 0;
+  padding-right: get-spacer(1);
+  padding-left: get-spacer(2);
+  border-left: var(--linie-haar) solid var(--grau-85);
+  background: var(--paper);
+  transition: width var(--motion-duration) var(--motion-ease);
+
+  &--open {
+    width: min(22rem, 40%);
+  }
+
+  @media (max-width: 767.98px) {
+    &--open {
+      position: absolute;
+      inset: 0 0 0 auto;
+      z-index: 2;
+      width: min(22rem, 100%);
+      padding-right: get-spacer(2);
+      box-shadow: var(--schatten-hart);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+.chart-editor-sidebar__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+// Hidden while the sidebar widens (see ChartEditorSidebarComponent), then
+// faded in once it has reached its full width.
+.chart-editor-sidebar__reveal {
+  opacity: 0;
+  transition: opacity var(--motion-duration) var(--motion-ease);
+
+  .chart-editor-sidebar--revealed & {
+    opacity: 1;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+.chart-editor-sidebar__header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: get-spacer(2);
+  min-width: 0;
+  padding-bottom: get-spacer(2);
+}
+
+.chart-editor-sidebar__toggle {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: $chart-editor-toggle-size;
+  height: $chart-editor-toggle-size;
+  padding: 0;
+  border: var(--linie-haar) solid var(--grau-85);
+  border-radius: 0;
+  background: var(--paper);
+  color: var(--grau-text);
+
+  &:hover {
+    background: var(--paper-2);
+  }
+}
+
+.chart-editor-sidebar__title {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chart-editor-sidebar__option {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: get-spacer(2);
+  padding: 0 get-spacer(2) get-spacer(2);
+  border-bottom: var(--linie-haar) solid var(--grau-85);
+  font-size: 0.8125rem;
+  cursor: pointer;
+
+  input {
+    flex-shrink: 0;
+    margin: 0;
+  }
+}
+
+// One scroll area for the whole list; each result's filter row sticks to its
+// top while that result's variables scroll past.
+.chart-editor-sidebar__results {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.chart-editor-sidebar__message {
+  display: flex;
+  align-items: center;
+  gap: get-spacer(2);
+  margin: 0;
+  padding: get-spacer(2);
+  color: var(--grau-meta);
+  font-size: 0.8125rem;
+}
+
+.chart-editor-result {
+  border-bottom: var(--linie-haar) solid var(--grau-85);
+}
+
+.chart-editor-result__header {
+  display: flex;
+  align-items: center;
+  gap: get-spacer(2);
+  width: 100%;
+  padding: get-spacer(2);
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-weight: 600;
+  text-align: left;
+
+  &:hover {
+    background: var(--paper-2);
+  }
+}
+
+.chart-editor-result__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chart-editor-result__badge,
+.chart-editor-result__count {
+  @include plan-label;
+
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.5rem;
+  height: 18px;
+  padding: 0 get-spacer(1);
+  border: var(--linie-haar) solid var(--ink);
+  border-radius: 0;
+}
+
+.chart-editor-result__badge {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.chart-editor-result__count {
+  min-width: 2rem;
+  background: var(--paper);
+  color: var(--grau-text);
+  border-color: var(--grau-85);
+}
+
+.chart-editor-result__panel {
+  padding: 0 get-spacer(2) get-spacer(2);
+}
+
+// Full-width dropdown summarising the chosen sources; the menu matches the
+// button's width so it never pokes out of the sidebar.
+.chart-editor-result__sources {
+  display: block;
+  margin-bottom: get-spacer(2);
+
+  > .dropdown-toggle {
+    display: flex;
+    align-items: center;
+    gap: get-spacer(1);
+    width: 100%;
+    text-align: left;
+  }
+
+  .dropdown-menu {
+    width: 100%;
+    min-width: 0;
+    font-size: 0.8125rem;
+  }
+}
+
+.chart-editor-result__sources-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chart-editor-result__filter {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  gap: get-spacer(1);
+  padding-bottom: get-spacer(2);
+  background: var(--paper);
+
+  input {
+    min-width: 0;
+  }
+}
+
+.chart-editor-variable {
+  display: flex;
+  align-items: center;
+  gap: get-spacer(2);
+  padding: get-spacer(1) 0;
+  font-size: 0.8125rem;
+  cursor: pointer;
+
+  input {
+    flex-shrink: 0;
+    margin: 0;
+  }
+
+  span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+// The results toggle sits inline among the floating toolbar's square icon
+// buttons, so it shares their exact size instead of a wider text+badge
+// button, which was overflowing the toolbar and wrapping onto a new line.
+// It is the last item in the toolbar - the divider (only drawn once the
+// button inside actually renders) separates it from the simulate group.
+.simulate-results-toggle {
+  display: inline-flex;
+  vertical-align: middle;
+
+  &:has(.simulate-results-toggle__button, .simulate-results-toggle__loading) {
+    padding-left: get-spacer(2);
+    border-left: var(--linie-haar) solid var(--grau-85);
+  }
+}
+
+.simulate-results-toggle__button {
+  position: relative;
+}
+
+.simulate-results-toggle__loading {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--hit-target);
+  height: var(--hit-target);
+}
+
+.simulate-results-toggle__badge {
+  @include plan-label;
+
+  position: absolute;
+  top: -0.375rem;
+  right: -0.375rem;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 0;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: 10px;
+  line-height: 18px;
+  letter-spacing: 0;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--paper);
+}
+
+.simulation-results-modal .modal-dialog {
+  max-width: min(1400px, calc(100vw - 3rem));
+}
+
+.simulation-results-modal .modal-header {
+  padding: get-spacer(3) get-spacer(4);
+}
+
+.simulation-results-modal .modal-body {
+  padding: get-spacer(4);
+}
+
+.simulation-results-modal__title {
+  display: flex;
+  align-items: center;
+  gap: get-spacer(2);
+  margin-bottom: 0;
+  color: var(--ink);
+}
+
+.simulation-results-layout {
+  position: relative;
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  gap: 1.5rem;
+  min-height: 500px;
+}
+
+.simulation-results-layout--collapsed {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.simulation-results-list-toggle {
+  position: absolute;
+  top: 0.5rem;
+  left: 258px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.875rem;
+  height: 1.875rem;
+  padding: 0;
+  border: var(--linie-haar) solid var(--grau-85);
+  border-radius: 0;
+  background: var(--paper);
+  box-shadow: var(--schatten-hart);
+  transition:
+    background-color var(--motion-duration) var(--motion-ease),
+    box-shadow var(--motion-duration) var(--motion-ease);
+
+  &:hover {
+    background: var(--paper-2);
+    box-shadow: var(--schatten-hart);
+  }
+}
+
+.simulation-results-layout--collapsed .simulation-results-list-toggle {
+  left: 0.5rem;
+}
+
+.simulation-results-layout--collapsed .simulation-results-chart {
+  padding-left: 2.75rem;
+}
+
+.simulation-results-layout--single .simulation-results-chart {
+  padding-left: 0;
+}
+
+.simulation-results-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  background: var(--paper-2);
+  border-radius: 0;
+}
+
+.simulation-result-item {
+  position: relative;
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.75rem;
+  border: var(--linie-haar) solid transparent;
+  border-radius: 0;
+  background: var(--paper);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--motion-duration) var(--motion-ease),
+    box-shadow var(--motion-duration) var(--motion-ease),
+    transform var(--motion-duration) var(--motion-ease);
+
+  &:hover {
+    border-color: var(--ink);
+  }
+
+  &.active {
+    border-color: var(--ink);
+    background: var(--paper);
+    box-shadow: inset 3px 0 0 var(--ink);
+
+    input {
+      padding-right: 1.75rem;
+    }
+  }
+
+  input {
+    width: 100%;
+    border: 0;
+    background: transparent;
+    font-weight: 700;
+    border-radius: 0;
+
+    &:focus {
+      outline: none;
+      background: var(--paper);
+    }
+  }
+
+  small {
+    color: var(--grau-meta);
+  }
+}
+
+.simulation-result-item__delete {
+  position: absolute;
+  top: 0.375rem;
+  right: 0.375rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--grau-meta);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-duration) var(--motion-ease),
+    color var(--motion-duration) var(--motion-ease);
+
+  &:hover {
+    background: var(--select-fill);
+    color: var(--signal-error);
+  }
+}
+
+.simulation-results-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  margin-top: auto;
+  padding-top: 0.5rem;
+}
+
+.simulation-results-pagination__label {
+  min-width: 3.5rem;
+  text-align: center;
+  color: var(--grau-meta);
+  font-size: 0.875rem;
+}
+
+.simulation-results-chart {
+  display: flex;
+  flex-direction: column;
+
+  .nav-tabs {
+    margin-bottom: get-spacer(3);
+  }
+
+  p {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    color: var(--grau-meta);
+  }
+}
+
+.simulation-result-search {
+  max-width: 400px;
+  margin-left: auto;
+}
+
+.simulation-result-option--current {
+  outline: var(--linie-fokus) solid var(--ink);
+  outline-offset: 2px;
+}
+
+.simulation-result-input-changes {
+  margin-bottom: get-spacer(3);
+  font-size: 0.8rem;
+
+  h6 {
+    margin-bottom: get-spacer(2);
+    font-family: var(--bs-body-font-family);
+    font-weight: 500;
+  }
+
+  ul {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: get-spacer(2);
+    margin: 0;
+    padding: get-spacer(3);
+    background: var(--paper-2);
+    border-radius: 0;
+    list-style: none;
+  }
+
+  li {
+    min-width: 0;
+  }
+
+  &__label {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    margin-bottom: get-spacer(1);
+    font-size: 0.75rem;
+    line-height: 1.25;
+    font-weight: 600;
+    color: var(--grau-text);
+  }
+
+  &__values {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: get-spacer(1);
+    padding: 0.25rem 0.5rem;
+    border: var(--linie-haar) solid var(--grau-85);
+    border-radius: 0;
+    background: var(--paper);
+    overflow-wrap: anywhere;
+  }
+
+  @media (max-width: 991.98px) {
+    ul {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 575.98px) {
+    ul {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  del {
+    color: var(--signal-error);
+  }
+
+  ins {
+    color: var(--ink);
+    text-decoration: none;
+    font-weight: 600;
+  }
+}
+
+.simulation-result-visibility-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: get-spacer(2);
+  margin: get-spacer(3) 0;
+  padding: get-spacer(3);
+  background: var(--paper-2);
+  border: var(--linie-haar) solid var(--grau-85);
+  border-radius: 0;
+}
+
+// The toggle row and the collapsible parameter panel below it read as one
+// connected block (not two separately-bordered boxes with a gap between
+// them), so the panel is a flush inner section of this card instead of
+// owning its own border/radius.
+.simulation-result-extended {
+  margin-top: get-spacer(3);
+  background: var(--paper);
+  border: var(--linie-haar) solid var(--grau-85);
+  border-radius: 0;
+  overflow: hidden;
+}
+
+.simulation-result-top-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: get-spacer(2);
+  padding: get-spacer(2) get-spacer(3);
+
+  > button {
+    flex-shrink: 0;
+  }
+
+  .simulation-result-search {
+    flex: 1 1 200px;
+  }
+}
+
+.simulation-result-extended__panel {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: get-spacer(3);
+  padding: get-spacer(3);
+  background: var(--paper-2);
+  border-top: var(--linie-haar) solid var(--grau-85);
+
+  // The inputs/outputs toggle and the parameter grid/output grid below it
+  // are both full-width, so they always occupy their own row; this keeps
+  // "Add run" from hugging the left edge underneath them.
+  > .btn-primary {
+    margin-left: auto;
+  }
+}
+
+// The sort toggle is two independent chips (unlike the merged .btn-group
+// below), so it gets its own flex layout with a real gap between them.
+.simulation-result-output-sort {
+  display: flex;
+  align-items: center;
+  gap: get-spacer(1);
+}
+
+// A quiet segmented switch for "Input variables" / "Output variables", and
+// for the output list's A-Z / highest-first sort toggle - both shrink-to-fit
+// rather than stretched full-width, and muted like the visibility-control
+// chips instead of Bootstrap's bold solid-fill btn-outline-secondary
+// hover/active, which made them compete with the primary actions above.
+.simulation-result-extended-tabs,
+.simulation-result-output-sort {
+  .btn {
+    padding: 0.2rem 0.75rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--grau-meta);
+    border-color: var(--grau-85);
+
+    &:hover {
+      background: var(--paper-2);
+      border-color: var(--grau-55);
+      color: var(--grau-text);
+    }
+
+    &.active {
+      background: var(--paper-2);
+      border-color: var(--ink);
+      color: var(--ink);
+
+      &:hover {
+        background: var(--paper-2);
+        border-color: var(--ink);
+        color: var(--ink);
+      }
+    }
+  }
+}
+
+.simulation-result-output-options {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  width: 100%;
+  gap: get-spacer(2);
+
+  @media (max-width: 991.98px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  @media (max-width: 575.98px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+// Output toggles share the .simulation-result-option chip look (square,
+// muted/active states, color swatch inside); this only fits them into the
+// grid cell and truncates long variable names.
+.simulation-result-output-option {
+  width: 100%;
+  min-width: 0;
+  font-size: 0.75rem;
+
+  .simulation-result-output-option__name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.simulation-result-parameters {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  width: 100%;
+  gap: get-spacer(2);
+
+  label {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    gap: get-spacer(1);
+    min-width: 0;
+    font-size: 0.75rem;
+    line-height: 1.25;
+    color: var(--grau-text);
+    font-weight: 600;
+  }
+
+  label > span {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  input {
+    min-width: 0;
+    width: 100%;
+    padding: 0.25rem 0.5rem;
+    border: var(--linie-haar) solid var(--grau-85);
+    border-radius: 0;
+    background: var(--paper);
+    transition:
+      border-color var(--motion-duration) var(--motion-ease),
+      box-shadow var(--motion-duration) var(--motion-ease);
+
+    &:focus {
+      border-color: var(--ink);
+      outline: var(--linie-fokus) solid var(--ink);
+      outline-offset: 2px;
+    }
+  }
+
+  small {
+    grid-column: 1 / -1;
+    color: var(--grau-meta);
+  }
+
+  @media (max-width: 991.98px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  @media (max-width: 575.98px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+// Toggle chips (median / tunnel / individual runs). Inactive chips used to
+// rely on opacity alone to signal "off", which left the text below WCAG's
+// minimum contrast - they now get a distinct muted background/border
+// instead so the state reads clearly even without color vision. Every
+// variant carries the same merged color-picker swatch (see
+// .simulation-result-option__color below) rather than a static dot, so
+// they all share one flex layout instead of median/tunnel reserving space
+// for a ::before indicator.
+.simulation-result-option {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: get-spacer(1);
+  padding: get-spacer(1) get-spacer(2);
+  background: var(--paper);
+  border: var(--linie-haar) solid var(--grau-85);
+  border-radius: 0;
+  color: var(--grau-meta);
+  font-weight: 600;
+  transition:
+    background-color var(--motion-duration) var(--motion-ease),
+    border-color var(--motion-duration) var(--motion-ease),
+    color var(--motion-duration) var(--motion-ease);
+
+  &:hover {
+    border-color: var(--grau-55);
+  }
+
+  // The chip is a container; its toggle button takes the keyboard focus.
+  &:has(> .simulation-result-option__toggle:focus-visible) {
+    outline: var(--linie-fokus) solid var(--ink);
+    outline-offset: 2px;
+  }
+
+  &.active {
+    background: var(--paper-2);
+    border-color: var(--ink);
+    color: var(--ink);
+  }
+
+  // Inactive median/tunnel chips still show their color swatch (so picking
+  // a color doesn't require switching the layer on first), just dimmed to
+  // match the muted chip state. Run chips are always active, so this never
+  // applies to them.
+  &:not(.active) .simulation-result-option__color {
+    opacity: 0.5;
+  }
+}
+
+// The chip's label is its toggle button. It has no look of its own, and its
+// ::after stretches over the whole chip, so a click anywhere on the chip apart
+// from the swatch and the inline action toggles it.
+.simulation-result-option__toggle {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 0;
+  }
+
+  &:focus-visible {
+    outline: none;
+  }
+}
+
+.simulation-result-option__color {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+  width: 0.9rem;
+  height: 0.9rem;
+  padding: 0;
+  border: var(--linie-haar) solid var(--ink);
+  border-radius: 0;
+  cursor: pointer;
+  transition:
+    box-shadow var(--motion-duration) var(--motion-ease),
+    opacity var(--motion-duration) var(--motion-ease);
+
+  &:hover {
+    box-shadow: 0 0 0 2px var(--select-fill);
+  }
+}
+
+// Inline control inside a chip doing what right-clicking the chip does
+// (activate a run / invert the other outputs).
+.simulation-result-option__action {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  line-height: 1;
+  opacity: 0.6;
+  cursor: pointer;
+  transition: opacity var(--motion-duration) var(--motion-ease);
+
+  &:hover {
+    opacity: 1;
+  }
+
+  &:focus-visible {
+    opacity: 1;
+  }
+
+  .simulation-result-option--current & {
+    opacity: 1;
+  }
+}
+
+.simulation-result-run-select {
+  width: auto;
+  min-width: 8rem;
+  min-height: 4.5rem;
+}
+
+.simulation-result-y-axis-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: get-spacer(2);
+  margin-left: auto;
+  padding: get-spacer(1) get-spacer(2);
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:focus-within {
+    outline: var(--linie-fokus) solid var(--ink);
+    outline-offset: 2px;
+  }
+}
+
+.simulation-result-color {
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0.15rem;
+  border: var(--linie-haar) solid var(--grau-85);
+  border-radius: 0;
+  cursor: pointer;
+  transition: box-shadow var(--motion-duration) var(--motion-ease);
+
+  &:hover {
+    border-color: var(--ink);
+  }
+}
+
+.simulation-result-chart-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: get-spacer(3);
+}
+
+.simulation-result-chart-card {
+  position: relative;
+  min-width: 0;
+  padding: get-spacer(2);
+  border: var(--linie-haar) solid var(--grau-85);
+  border-radius: 0;
+  background: var(--paper);
+  transition:
+    border-color var(--motion-duration) var(--motion-ease),
+    box-shadow var(--motion-duration) var(--motion-ease);
+
+  &:hover,
+  &:focus-within {
+    border-color: var(--grau-55);
+    box-shadow: var(--schatten-hart);
+  }
+}
+
+.simulation-result-chart-card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: get-spacer(2);
+  margin-bottom: get-spacer(1);
+
+  h6 {
+    font-family: var(--bs-body-font-family);
+    font-weight: 500;
+    overflow: hidden;
+    margin: 0;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
+
+.simulation-result-chart-card__download {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--grau-meta);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-duration) var(--motion-ease),
+    color var(--motion-duration) var(--motion-ease);
+
+  &:hover {
+    background: var(--paper-2);
+    color: var(--ink);
+  }
+}
+
+.simulation-result-chart-card__chart {
+  width: 100%;
+  height: 260px;
+}
+
+.simulation-result-chart-card--overview {
+  grid-column: span 2;
+  padding: get-spacer(3);
+  border: var(--linie-kante) solid var(--ink);
+  box-shadow: var(--schatten-hart);
+
+  &:hover,
+  &:focus-within {
+    border-color: var(--ink);
+  }
+
+  .simulation-result-chart-card__header {
+    margin-bottom: get-spacer(2);
+  }
+
+  .simulation-result-chart-card__chart {
+    height: 320px;
+  }
+}
+
+.simulation-result-grid-loading {
+  display: flex;
+  justify-content: center;
+  padding: get-spacer(5);
+}
+
+@media (max-width: 1100px) {
+  .simulation-result-chart-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.simulation-results-chart__actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: get-spacer(2);
+}
+
+.parameter__settings__chart-color {
+  cursor: pointer;
+  height: 2.4rem;
+  padding: 0.2rem;
 }
 
 .units__selection__input {
@@ -388,6 +1682,72 @@ a.disabled,
   border-bottom: none;
 }
 
+.sub-model__inputs-list {
+  label {
+    @include plan-label;
+
+    position: absolute;
+    top: -24px;
+    left: 0;
+    color: var(--grau-meta);
+  }
+  li {
+    margin: 30px 0 0;
+    border-radius: 0 !important;
+    background: var(--paper);
+    border: var(--linie-haar) solid var(--grau-85);
+
+    &.list-group-item-success {
+      color: var(--ink);
+      border: var(--linie-haar) solid var(--ink);
+
+      .connection_var_name {
+        color: var(--ink);
+        font-weight: 700;
+      }
+
+      .text-success {
+        color: var(--ink) !important;
+      }
+    }
+
+    &.list-group-item-warning {
+      color: var(--ink);
+      border: var(--linie-haar) dashed var(--ink);
+    }
+  }
+}
+
+.sub-model__outputs-list {
+  li {
+    margin: 5px 0;
+    border-radius: 0 !important;
+    background: var(--paper);
+    border: var(--linie-haar) solid var(--grau-85);
+  }
+}
+
+.sub-model__input-override {
+  width: 100%;
+
+  .input-group-text {
+    background: transparent;
+    border-color: var(--ink);
+    border-style: dashed;
+    color: var(--grau-meta) !important;
+  }
+
+  input.form-control {
+    border-style: dashed;
+  }
+}
+
+.sub-model__scope {
+  display: flex;
+  gap: get-spacer(1);
+  margin-bottom: get-spacer(3);
+}
+
 fieldset {
   padding: get-spacer(2) get-spacer(1);
   margin-bottom: get-spacer(3);
@@ -404,45 +1764,294 @@ fieldset {
 }
 
 .range-input__min-max {
+  display: flex;
+  flex-direction: column;
+  gap: get-spacer(2);
   width: 100%;
+  min-width: 0;
+}
+
+.range-input__min-max__control {
+  display: flex;
+  width: 100%;
+
   input {
     width: 100%;
   }
 }
 
-.range-input__min-max__control {
-  width: 100%;
-}
-
+// Min | value chip | max. The outer columns share the leftover space, so a
+// long value or unit wraps inside the chip instead of widening the row.
 .range-input__min_max__meta {
   @include plan-meta;
 
-  display: flex;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  > div {
-    width: 3rem;
-  }
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: get-spacer(2);
+  margin-top: -#{get-spacer(1)};
+  color: var(--grau-meta);
 }
 
-.range-input__min_max__meta__value {
-  @include plan-value;
-
-  text-align: center;
+.range-input__min_max__meta__min,
+.range-input__min_max__meta__max {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .range-input__min_max__meta__max {
   text-align: right;
 }
 
-.range-input__min_max__meta__unit {
-  flex: 0 1 100%;
+.range-input__min_max__meta__value {
+  @include plan-value;
+
+  max-width: 100%;
+  padding: 2px get-spacer(2);
+  border: var(--linie-haar) solid var(--ink);
+  border-radius: 0;
+  background: var(--paper);
+  color: var(--ink);
   text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.range-input__min_max__meta__unit {
+  margin-left: 0.125rem;
+  font-weight: normal;
+  color: var(--grau-meta);
+}
+
+.sidebar__content--scenarios {
+  min-width: 0;
+  gap: get-spacer(2);
+  overflow-x: hidden;
+
+  > hr {
+    margin: get-spacer(2) 0;
+  }
+}
+
+.scenario-panel {
+  grid-area: content;
+  position: relative;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.scenario-panel--has-save .sidebar__content--scenarios {
+  padding-bottom: 7.5rem;
+}
+
+.scenario-panel--has-save.scenario-panel--reset-only
+  .sidebar__content--scenarios {
+  padding-bottom: 4rem;
+}
+
+.scenario-panel__selector,
+.scenario-panel__save {
+  flex: 0 0 auto;
+  padding: get-spacer(3);
+  background: var(--paper);
+
+  label {
+    @include plan-label;
+
+    margin-bottom: get-spacer(1);
+    color: var(--grau-meta);
+  }
+}
+
+.scenario-panel__selector {
+  border-bottom: var(--linie-haar) solid var(--grau-85);
+}
+
+.scenario-panel__save {
+  position: absolute;
+  z-index: 1;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  border-top: var(--linie-haar) solid var(--grau-85);
+  box-shadow: none;
+}
+
+.scenario-panel__selector-controls {
+  display: flex;
+  align-items: center;
+  gap: get-spacer(1);
+  min-width: 0;
+
+  .form-select {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.scenario-panel__delete {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--grau-text);
+
+  &:hover {
+    background: var(--paper-2);
+    color: var(--signal-error);
+  }
+}
+
+.scenario-panel__reset {
+  position: absolute;
+  top: get-spacer(2);
+  right: get-spacer(2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--grau-text);
+
+  &:hover {
+    background: var(--paper-2);
+    color: var(--signal-error);
+  }
+}
+
+.scenario-panel__save-controls {
+  display: flex;
+  flex-direction: column;
+  gap: get-spacer(2);
 }
 
 .scenario__value {
+  display: flex;
+  flex-direction: column;
+  gap: get-spacer(2);
   width: 100%;
-  margin-bottom: get-spacer(3);
+  min-width: 0;
+  padding: get-spacer(2);
+  border: var(--linie-haar) solid var(--grau-85);
+  border-radius: 0;
+  background: var(--paper);
+  transition: border-color var(--motion-duration) var(--motion-ease);
+
+  &:hover,
+  &:focus-within {
+    border-color: var(--grau-55);
+  }
+
+  .form-switch {
+    padding-top: 0;
+  }
+
+  // Differs from the default scenario: ink border and an accent bar on the left.
+  &--changed {
+    border-color: var(--ink);
+    background: var(--paper);
+    box-shadow: inset 3px 0 0 var(--ink);
+
+    &:hover,
+    &:focus-within {
+      border-color: var(--ink);
+    }
+  }
+}
+
+.scenario__value__header {
+  display: flex;
+  align-items: baseline;
+  gap: get-spacer(2);
+  min-width: 0;
+
+  .scenario__value__name {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+// "Changed" marker: a filled chip, like `umb-chip--published`.
+.scenario__value__badge {
+  @include plan-label;
+
+  flex-shrink: 0;
+  padding: 1px get-spacer(2);
+  border: var(--linie-haar) solid var(--ink);
+  border-radius: 0;
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+// Single-line select: the label is cut off with "..." and the trigger's
+// title shows the full value on hover.
+.ember-power-select-trigger.scenario__select {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 0 1.75rem 0 0.75rem;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 20px;
+
+  .ember-power-select-selected-item,
+  .ember-power-select-placeholder {
+    flex: 1;
+    min-width: 0;
+    margin-left: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.scenario__value__name {
+  @include node-name;
+
+  margin: 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+// Compact inline warning: small, but a strong accent bar and icon so it
+// still catches the eye inside a parameter card.
+.alert.scenario__alert {
+  display: flex;
+  align-items: flex-start;
+  gap: get-spacer(2);
+  margin: 0;
+  padding: 0.375rem get-spacer(2);
+  border: 0;
+  border-left: 3px solid var(--ink);
+  border-radius: 0;
+  background: var(--paper-2);
+  color: var(--ink);
+  font-size: 0.75rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+
+  strong {
+    font-weight: 600;
+  }
+}
+
+.scenario__alert__icon {
+  flex-shrink: 0;
+  margin-top: 0.1rem;
+  color: var(--ink);
 }
 
 .modal--no-backdrop {
@@ -540,7 +2149,7 @@ fieldset {
 .save-indicator__spinner {
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.375s ease-in-out;
+  transition: opacity var(--motion-duration) var(--motion-ease);
 }
 
 .save-indicator__show {
@@ -571,4 +2180,45 @@ fieldset {
   display: inline-block;
   white-space: nowrap;
   vertical-align: bottom;
+}
+
+.list-group-title {
+  max-width: 50rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.formula__invalid-references {
+  margin-top: 0.5rem;
+  color: var(--signal-error);
+  font-size: 0.875rem;
+  font-weight: 600;
+
+  span {
+    display: block;
+  }
+}
+
+.node__validation-alert {
+  margin-top: 1rem;
+  margin-bottom: 1rem;
+
+  .node__validation-auto-fix {
+    display: block;
+    width: 100%;
+    margin-top: 0.75rem;
+  }
+
+  .node__validation-unit-details {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    margin-top: 0.5rem;
+
+    code {
+      color: inherit;
+      font-weight: 600;
+    }
+  }
 }

@@ -21,6 +21,7 @@ const constraintsSchema = Type.Partial(
 
 const unitsAndConstraintsSchema = Type.Object({
   units: Type.Optional(Type.String()),
+  chartColor: Type.Optional(Type.String({ pattern: '^#[0-9a-fA-F]{6}$' })),
   constraints: Type.Optional(constraintsSchema)
 })
 
@@ -134,6 +135,31 @@ export const ogcFeatureNodeSchema = Type.Object(
   { additionalProperties: false }
 )
 
+export const subModelNodeSchema = Type.Object({
+  modelId: Type.Optional(Type.String({ format: 'uuid' })),
+  modelVersionId: Type.Optional(Type.String({ format: 'uuid' })),
+  importedFolderId: Type.Optional(Type.String({ format: 'uuid' })),
+  inputs: Type.Optional(Type.Array(Type.Object({
+    id: Type.String({ format: 'uuid' }),
+    name: Type.String(),
+    defaultValue: Type.String(),
+    internalNodeId: Type.Optional(Type.String({ format: 'uuid' }))
+  }))),
+  outputs: Type.Optional(Type.Array(Type.Object({
+    id: Type.String({ format: 'uuid' }),
+    name: Type.String(),
+    internalNodeId: Type.Optional(Type.String({ format: 'uuid' }))
+  }))),
+  isSubModelInternal: Type.Optional(Type.Boolean()),
+  subModelInstanceId: Type.Optional(Type.String({ format: 'uuid' })),
+  sourceNodeId: Type.Optional(Type.String({ format: 'uuid' })),
+  isSubModelOutput: Type.Optional(Type.Boolean())
+})
+
+export const containerNodeSchema = Type.Object({
+  collapsed: Type.Optional(Type.Boolean())
+})
+
 // Main data model schema
 export const nodesSchema = Type.Object(
   {
@@ -151,7 +177,9 @@ export const nodesSchema = Type.Object(
       actionNodeSchema,
       transitionNodeSchema,
       populationNodeSchema,
-      ogcFeatureNodeSchema
+      ogcFeatureNodeSchema,
+      subModelNodeSchema,
+      containerNodeSchema
     ]),
     position: Type.Object({
       x: Type.Number(),

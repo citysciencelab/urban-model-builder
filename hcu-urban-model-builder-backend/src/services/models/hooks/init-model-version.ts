@@ -18,7 +18,8 @@ export const initModelVersion = async (context: HookContext) => {
       algorithm: 'Euler',
       timeUnits: 'Years',
       globals: '',
-      ogcEndpoints: [DEFAULT_OGC_ENDPOINT]
+      ogcEndpoints: [DEFAULT_OGC_ENDPOINT],
+      autoSimulate: false
     },
     { user: context.params.user }
   )

@@ -13,6 +13,7 @@ import {
   ValuedPrimitive
 } from 'simulation/blocks'
 import { Edges, EdgeType } from '../../services/edges/edges.shared.js'
+import { ModelsVersions } from '../../services/models-versions/models-versions.shared.js'
 import { primitiveFactory } from './primitive-factory.js'
 import { OgcEndpoint } from './ogc-endpoints.js'
 import { Results } from 'simulation/Results'
@@ -35,6 +36,13 @@ type SimulationResult = {
   times: number[]
 }
 
+/** A complete graph already available to a caller (for example, the browser store). */
+export type SimulationModelData = {
+  modelVersion: ModelsVersions
+  nodes: Nodes[]
+  edges: Edges[]
+}
+
 export const NODE_TYPE_TO_PARAMETER_NAME_MAP = {
   [NodeType.Stock]: 'initial',
   [NodeType.Variable]: 'value',
@@ -53,6 +61,7 @@ export class SimulationAdapter<T extends ClientApplication | Application> {
   private primitiveIdNodeIdMap: Map<string, string> = new Map()
   private primitiveIdTypeMap = new Map<string, NodeType>()
   private outputParameterNodesIds: Set<string> = new Set()
+  private subModelOutputPortPrimitiveMap = new Map<string, Primitive>()
   private simulationResultBeforeSerialization: Results | null = null
   private ogcEndpoints: OgcEndpoint[] | null = null
 
@@ -60,7 +69,8 @@ export class SimulationAdapter<T extends ClientApplication | Application> {
     app: T,
     private modelVersionId: string,
     private nodeIdToParameterValueMap: Map<string, number>,
-    private logger: Logger | typeof console = console
+    private logger: Logger | typeof console = console,
+    private readonly inMemoryData?: SimulationModelData
   ) {
     this.app = app as ClientApplication
   }
@@ -68,22 +78,26 @@ export class SimulationAdapter<T extends ClientApplication | Application> {
   public async simulate() {
     this.model = await this.createSimulationModel()
 
-    await this.createModelPrimitives(this.model)
-
-    await this.addGhostNodesToPrimitiveMap()
-
-    await this.assignPrimitiveParents()
-
-    await this.assignConverterInput()
-
-    await this.assignAgentPopulation()
-
-    await this.createModelRelationsByEdges(this.model)
     try {
+      await this.createModelPrimitives(this.model)
+
+      await this.addGhostNodesToPrimitiveMap()
+
+      await this.assignPrimitiveParents()
+
+      await this.assignConverterInput()
+
+      await this.assignAgentPopulation()
+
+      await this.createModelRelationsByEdges(this.model)
+
       this.simulationResultBeforeSerialization = this.model.simulate()
 
       return this
     } catch (error: any) {
+      if (error instanceof SimulationError) {
+        throw error
+      }
       throw new SimulationError(error.message, {
         nodeId: this.primitiveIdNodeIdMap.get(error.primitive?.id) || null
       })
@@ -99,7 +113,7 @@ export class SimulationAdapter<T extends ClientApplication | Application> {
   }
 
   private async createSimulationModel() {
-    const modelInDB = await this.app.service('models-versions').get(this.modelVersionId)
+    const modelInDB = await this.getModelVersion()
 
     const model = new Model({
       timeUnits: modelInDB.timeUnits || undefined,
@@ -116,16 +130,12 @@ export class SimulationAdapter<T extends ClientApplication | Application> {
   }
 
   private async createModelPrimitives(model: Model) {
-    const nodes = await this.app.service('nodes').find({
-      query: {
-        modelsVersionsId: this.modelVersionId,
-        type: {
-          $ne: NodeType.Ghost
-        }
-      }
-    })
+    // Do this in memory rather than through `$nin`: the simulation is an
+    // internal server call, and the visible SubModel must never reach the
+    // primitive factory regardless of query-adapter behaviour.
+    const nodes = await this.getNodes((node) => ![NodeType.Ghost, NodeType.SubModel].includes(node.type))
 
-    for (const node of nodes.data) {
+    for (const node of nodes) {
       const simulationPrimitive = await primitiveFactory(model, node, { ogcEndpoints: this.ogcEndpoints })
 
       this.setParameter(node, simulationPrimitive)
@@ -138,23 +148,39 @@ export class SimulationAdapter<T extends ClientApplication | Application> {
         this.outputParameterNodesIds.add(node.id)
       }
     }
+
+    // A sub-model is a visual interface, not a primitive itself. When it is
+    // selected as an output parameter, expose every marked internal output as
+    // a regular result series.
+    const subModels = await this.getNodes((node) => node.type === NodeType.SubModel)
+    for (const subModel of subModels) {
+      for (const output of subModel.data.outputs || []) {
+        if (output.internalNodeId) {
+          const outputPrimitive = this.nodeIdPrimitiveMapWithGhosts.get(output.internalNodeId)
+          if (outputPrimitive) {
+            this.subModelOutputPortPrimitiveMap.set(
+              `${subModel.id}:submodel-output-${output.id}`,
+              outputPrimitive
+            )
+            if (subModel.isOutputParameter) {
+              this.outputParameterNodesIds.add(output.internalNodeId)
+            }
+          }
+        }
+      }
+    }
   }
 
   private async addGhostNodesToPrimitiveMap() {
-    const ghostNodes = await this.app.service('nodes').find({
-      query: {
-        modelsVersionsId: this.modelVersionId,
-        type: NodeType.Ghost
-      }
-    })
+    const ghostNodes = await this.getNodes((node) => node.type === NodeType.Ghost)
 
-    for (const ghostNode of ghostNodes.data) {
+    for (const ghostNode of ghostNodes) {
       if (!ghostNode.ghostParentId) {
-        throw new Error('Ghost node must have a ghost parent')
+        throw new SimulationError('Ghost node must have a ghost parent', { nodeId: ghostNode.id })
       }
       const ghostParent = this.nodeIdPrimitiveMapWithGhosts.get(ghostNode.ghostParentId!)
       if (!ghostParent) {
-        throw new Error('Ghost parent not found')
+        throw new SimulationError('Ghost parent not found', { nodeId: ghostNode.id })
       }
       this.nodeIdPrimitiveMapWithGhosts.set(ghostNode.id, ghostParent)
       if (this.ghostParentToChildIdMap.has(ghostNode.ghostParentId)) {
@@ -166,56 +192,41 @@ export class SimulationAdapter<T extends ClientApplication | Application> {
   }
 
   private async assignPrimitiveParents() {
-    const nodesWithParent = await this.app.service('nodes').find({
-      query: {
-        modelsVersionsId: this.modelVersionId,
-        parentId: {
-          $ne: null
-        }
-      }
-    })
+    const nodesWithParent = await this.getNodes((node) => node.parentId != null)
 
-    for (const node of nodesWithParent.data) {
+    for (const node of nodesWithParent) {
+      if (node.type === NodeType.SubModel) {
+        continue
+      }
       const parentPrimitive = this.nodeIdPrimitiveMapWithGhosts.get(node.parentId!) as Container
       const childPrimitive = this.nodeIdPrimitiveMapWithGhosts.get(node.id) as Primitive
-      if (!parentPrimitive) {
-        throw new Error('Parent primitive not found')
-      }
-      if (!childPrimitive) {
-        throw new Error('Child primitive not found')
+      // The visible sub-model is deliberately only an interface. Its folder is a
+      // canvas grouping aid, not a simulation container for the imported graph.
+      if (!childPrimitive || !parentPrimitive) {
+        continue
       }
       childPrimitive.parent = parentPrimitive
     }
   }
 
   private async assignConverterInput() {
-    const converterNodes = await this.app.service('nodes').find({
-      query: {
-        modelsVersionsId: this.modelVersionId,
-        type: NodeType.Converter
-      }
-    })
+    const converterNodes = await this.getNodes((node) => node.type === NodeType.Converter)
 
-    for (const node of converterNodes.data) {
+    for (const node of converterNodes) {
       const ghostChildren = this.ghostParentToChildIdMap.get(node.id) || []
-      const converterInputEdges = await this.app.service('edges').find({
-        query: {
-          modelsVersionsId: this.modelVersionId,
-          targetId: {
-            $in: [node.id, ...(ghostChildren || [])]
-          }
-        }
-      })
+      const converterInputEdges = await this.getEdges((edge) =>
+        [node.id, ...ghostChildren].includes(edge.targetId)
+      )
 
-      if (converterInputEdges.total > 1) {
-        throw new Error('Converter node must have only one input node')
+      if (converterInputEdges.length > 1) {
+        throw new SimulationError('Converter node must have only one input node', { nodeId: node.id })
       }
-      if (converterInputEdges.total === 0) {
+      if (converterInputEdges.length === 0) {
         console.debug('Converter node has no input node. Has input type time')
         continue
       }
 
-      const converterInputEdge = converterInputEdges.data[0]
+      const converterInputEdge = converterInputEdges[0]!
       const converter = this.nodeIdPrimitiveMapWithGhosts.get(node.id) as Converter
       const inputNode = this.nodeIdPrimitiveMapWithGhosts.get(converterInputEdge.sourceId) as ValuedPrimitive
       converter.input = inputNode
@@ -223,34 +234,24 @@ export class SimulationAdapter<T extends ClientApplication | Application> {
   }
 
   private async assignAgentPopulation() {
-    const populationNodes = await this.app.service('nodes').find({
-      query: {
-        modelsVersionsId: this.modelVersionId,
-        type: NodeType.Population
-      }
-    })
+    const populationNodes = await this.getNodes((node) => node.type === NodeType.Population)
 
-    for (const node of populationNodes.data) {
+    for (const node of populationNodes) {
       const ghostChildren = this.ghostParentToChildIdMap.get(node.id) || []
-      const agentPopulationEdges = await this.app.service('edges').find({
-        query: {
-          modelsVersionsId: this.modelVersionId,
-          type: EdgeType.AgentPopulation,
-          targetId: {
-            $in: [node.id, ...(ghostChildren || [])]
-          }
-        }
-      })
+      const agentPopulationEdges = await this.getEdges(
+        (edge) =>
+          edge.type === EdgeType.AgentPopulation && [node.id, ...ghostChildren].includes(edge.targetId)
+      )
 
-      if (agentPopulationEdges.total > 1) {
-        throw new Error('Population node must have only one agent node')
+      if (agentPopulationEdges.length > 1) {
+        throw new SimulationError('Population node must have only one agent node', { nodeId: node.id })
       }
-      if (agentPopulationEdges.total === 0) {
+      if (agentPopulationEdges.length === 0) {
         console.debug('Population node has no agent node')
         continue
       }
 
-      const agentPopulationEdge = agentPopulationEdges.data[0]
+      const agentPopulationEdge = agentPopulationEdges[0]!
       const agent = this.nodeIdPrimitiveMapWithGhosts.get(agentPopulationEdge.sourceId) as Agent
       const population = this.nodeIdPrimitiveMapWithGhosts.get(node.id) as Population
       population.agentBase = agent
@@ -258,15 +259,13 @@ export class SimulationAdapter<T extends ClientApplication | Application> {
   }
 
   private async createModelRelationsByEdges(model: Model) {
-    const edges = await this.app.service('edges').find({
-      query: {
-        modelsVersionsId: this.modelVersionId
-      }
-    })
+    const edges = await this.getEdges()
 
-    for (const edge of edges.data) {
+    for (const edge of edges) {
       if (edge.type === EdgeType.Link) {
-        const sourcePrimitive = this.nodeIdPrimitiveMapWithGhosts.get(edge.sourceId)
+        const sourcePrimitive =
+          this.nodeIdPrimitiveMapWithGhosts.get(edge.sourceId) ||
+          this.subModelOutputPortPrimitiveMap.get(`${edge.sourceId}:${edge.sourceHandle}`)
         const targetPrimitive = this.nodeIdPrimitiveMapWithGhosts.get(edge.targetId)
         if (sourcePrimitive && targetPrimitive) {
           model.Link(sourcePrimitive, targetPrimitive)
@@ -282,6 +281,35 @@ export class SimulationAdapter<T extends ClientApplication | Application> {
       //   population.agentBase = agent
       // }
     }
+  }
+
+  private async getModelVersion() {
+    if (this.inMemoryData) {
+      return this.inMemoryData.modelVersion
+    }
+    return this.app.service('models-versions').get(this.modelVersionId)
+  }
+
+  private async getNodes(predicate: (node: Nodes) => boolean = () => true) {
+    if (this.inMemoryData) {
+      return this.inMemoryData.nodes.filter(predicate)
+    }
+
+    const result = await this.app.service('nodes').find({
+      query: { modelsVersionsId: this.modelVersionId }
+    })
+    return result.data.filter(predicate)
+  }
+
+  private async getEdges(predicate: (edge: Edges) => boolean = () => true) {
+    if (this.inMemoryData) {
+      return this.inMemoryData.edges.filter(predicate)
+    }
+
+    const result = await this.app.service('edges').find({
+      query: { modelsVersionsId: this.modelVersionId }
+    })
+    return result.data.filter(predicate)
   }
 
   private serializeSimulationResult() {

@@ -40,25 +40,42 @@ export default class ModelVersionChannelManagerService extends Service {
   };
 
   private getModelVersionId(routeInfo: RouteInfo | RouteInfoWithAttributes) {
-    return 'attributes' in routeInfo
-      ? routeInfo.attributes.id
-      : routeInfo.params?.['version_id'];
+    return (
+      ('attributes' in routeInfo ? routeInfo.attributes?.id : undefined) ??
+      routeInfo.params?.['version_id']
+    );
   }
 
   private async joinChannel(routeInfo: RouteInfo | RouteInfoWithAttributes) {
     const modelVersionId = this.getModelVersionId(routeInfo);
+    if (!modelVersionId) return;
 
-    await this.feathers.app
-      .service('models-versions')
-      .joinChannel({ id: modelVersionId });
+    try {
+      await this.feathers.app
+        .service('models-versions')
+        .joinChannel({ id: modelVersionId });
+    } catch (error: any) {
+      if ([403, 404].includes(error?.code)) {
+        return;
+      }
+      throw error;
+    }
   }
 
   private async leaveChannel(routeInfo: RouteInfo | RouteInfoWithAttributes) {
     const modelVersionId = this.getModelVersionId(routeInfo);
+    if (!modelVersionId) return;
 
-    await this.feathers.app
-      .service('models-versions')
-      .leaveChannel({ id: modelVersionId });
+    try {
+      await this.feathers.app
+        .service('models-versions')
+        .leaveChannel({ id: modelVersionId });
+    } catch (error: any) {
+      if ([403, 404].includes(error?.code)) {
+        return;
+      }
+      throw error;
+    }
   }
 
   private isModelVersionRoute(

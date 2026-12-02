@@ -8,8 +8,8 @@ export default function createDefaultFeathersApp(sessionService: any) {
   const socket = socketio(
     io(ENV.apiURL, {
       transports: ['websocket'],
-      timeout: 5000,
-      ackTimeout: 10000,
+      timeout: 15000,
+      ackTimeout: 60000,
     }),
   );
 
@@ -18,11 +18,55 @@ export default function createDefaultFeathersApp(sessionService: any) {
     storage: window.localStorage,
   });
 
+  // The packaged client does not yet know about every custom models method.
+  app.use('models', socket.service('models'), {
+    methods: [
+      'find',
+      'get',
+      'create',
+      'patch',
+      'remove',
+      'simulate',
+      'newDraft',
+      'publishMinor',
+      'publishMajor',
+      'cloneVersion',
+      'exportModel',
+      'importModel',
+      'saveSimulationResult',
+      'findSimulationResults',
+      'renameSimulationResult',
+      'addSimulationResultRun',
+      'deleteSimulationResult',
+    ],
+  });
+
+  app.use('models-versions', socket.service('models-versions'), {
+    methods: [
+      'find',
+      'get',
+      'create',
+      'patch',
+      'remove',
+      'joinChannel',
+      'leaveChannel',
+      'exportVersion',
+      'importVersion',
+    ],
+  });
+
   app.hooks({
     error: {
       all: [
         async (context: HookContext) => {
-          console.error('Error in hook', context.error);
+          const isModelVersionChannelPermissionError =
+            context.path === 'models-versions' &&
+            ['joinChannel', 'leaveChannel'].includes(context.method) &&
+            context.error?.code === 403;
+
+          if (!isModelVersionChannelPermissionError) {
+            console.error('Error in hook', context.error);
+          }
           if (
             ['TokenExpiredError', 'NotAuthenticated'].includes(
               context.error.name,

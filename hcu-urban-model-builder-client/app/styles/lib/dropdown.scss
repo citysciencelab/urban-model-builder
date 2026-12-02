@@ -5,20 +5,36 @@
   padding: get-spacer(3);
   min-width: 512px;
   margin-bottom: 3rem;
+
   .primitives-card__row,
   .simulate-card__row {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: get-spacer(3);
+    padding-bottom: get-spacer(2);
+    margin-bottom: get-spacer(1);
+    border-bottom: var(--linie-haar) solid var(--grau-85);
 
-    a {
+    .modal-title {
+      margin-bottom: 0;
+    }
+
+    button {
+      flex-shrink: 0;
+      background-color: transparent;
       color: var(--grau-55);
       border: var(--linie-haar) solid var(--grau-85);
+      border-radius: 0;
       width: 2rem;
       height: 2rem;
       display: flex;
       align-items: center;
       justify-content: center;
+      transition:
+        background-color var(--motion-duration) var(--motion-ease),
+        border-color var(--motion-duration) var(--motion-ease),
+        color var(--motion-duration) var(--motion-ease);
 
       svg {
         fill: currentColor;

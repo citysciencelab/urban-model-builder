@@ -1,35 +1,59 @@
-<BasicDropdown
-  @horizontalPosition="center"
-  @verticalPosition="above"
-  @disabled={{not this.isSimulationPossible}}
-  @renderInPlace={{true}}
-  @onOpen={{this.onOpen}}
-  @onClose={{this.onClose}}
-  @registerAPI={{fn
-    this.floatingToolbarDropdownManager.registerInstance
-    "simulateModal"
-  }}
-  as |modal|
->
+<div class="toolbar__group">
+  <div class="toolbar__field" title={{t "components.simulate_modal.simulation_name"}}>
+    <SvgIcon @icon="edit" @size="xs" class="toolbar__field-icon" />
+    <Input
+      @type="text"
+      @value={{this.simulationName}}
+      class="simulation-toolbar__name"
+      aria-label={{t "components.simulate_modal.simulation_name"}}
+      maxlength="255"
+      {{on "input" this.updateSimulationName}}
+    />
+  </div>
 
-  <modal.Content>
-    <div class="simulate-card">
-      <div class="simulate-card__row">
-        <h4 class="modal-title">
-          {{t "components.simulate_modal.title"}}
-        </h4>
+  <BasicDropdown
+    @horizontalPosition="center"
+    @verticalPosition="above"
+    @disabled={{or (not this.isSimulationPossible) this.isBatchRunning}}
+    @renderInPlace={{true}}
+    @onOpen={{this.onOpen}}
+    @onClose={{this.onClose}}
+    @registerAPI={{fn
+      this.floatingToolbarDropdownManager.registerInstance
+      "simulateModal"
+    }}
+    as |modal|
+  >
 
-        <a
-          class={{if
-            this.floatingToolbarDropdownManager.isSimulateDropdownPinned
-            "pinned"
-          }}
-          href="javascript:void(0)"
-          {{on "click" this.toggleDropdown}}
-        >
-          <SvgIcon @icon="push_pin" @size="xs" />
-        </a>
-      </div>
+    <modal.Content>
+      <div class="simulate-card">
+        <div class="simulate-card__row">
+          <h4 class="modal-title">
+            {{t "components.simulate_modal.title"}}
+          </h4>
+
+          <button
+            type="button"
+            class={{if
+              this.floatingToolbarDropdownManager.isSimulateDropdownPinned
+              "pinned"
+            }}
+            aria-label={{if
+              this.floatingToolbarDropdownManager.isSimulateDropdownPinned
+              (t "actions.unpin")
+              (t "actions.pin")
+            }}
+            aria-pressed={{this.floatingToolbarDropdownManager.isSimulateDropdownPinned}}
+            title={{if
+              this.floatingToolbarDropdownManager.isSimulateDropdownPinned
+              (t "actions.unpin")
+              (t "actions.pin")
+            }}
+            {{on "click" this.toggleDropdown}}
+          >
+            <SvgIcon @icon="push_pin" @size="xs" />
+          </button>
+        </div>
       <BsForm as |form|>
         {{#if this.ALLOW_SERVER_SIDE_SIMULATION}}
           <form.element
@@ -73,27 +97,93 @@
         {{#if (and this.currentDataset (not this.hasError))}}
           <BsNav @type="tabs" as |nav|>
             {{#each this.tabNames as |tabName|}}
-              <nav.item>
-                <a
-                  href="javascript:void(0)"
-                  class="nav-link {{if (this.isTabActive tabName) 'active'}}"
-                  {{on "click" (fn this.switchTab tabName)}}
-                >
-                  {{titleize tabName}}
-                </a>
-              </nav.item>
+              {{#if (this.isLiveTabVisible tabName)}}
+                <nav.item>
+                  <a
+                    href="javascript:void(0)"
+                    class="nav-link {{if (this.isTabActive tabName) 'active'}}"
+                    {{on "click" (fn this.switchTab tabName)}}
+                  >
+                    {{titleize tabName}}
+                  </a>
+                </nav.item>
+              {{/if}}
             {{/each}}
           </BsNav>
+          {{#if (eq this.activeTab "time-series")}}
+            <div
+              class="simulate-model__chart-mode-controls"
+              role="group"
+              aria-label={{t "components.simulate_modal.chart_type"}}
+            >
+              {{#if (gt this.batchResults.length 1)}}
+                <label class="simulation-batch-run-select">
+                  <span>{{t "components.simulate_modal.selected_run"}}</span>
+                  <select
+                    class="form-select form-select-sm"
+                    value={{this.selectedBatchRun}}
+                    {{on "change" this.selectBatchRun}}
+                  >
+                    <option value="-1">
+                      {{t "components.simulate_modal.batch_overview"}}
+                    </option>
+                    {{#each this.batchRunOptions as |runNumber|}}
+                      <option value={{sub runNumber 1}}>
+                        {{t
+                          "components.simulate_modal.simulation_run"
+                          number=runNumber
+                        }}
+                      </option>
+                    {{/each}}
+                  </select>
+                </label>
+              {{/if}}
+              <button
+                type="button"
+                class="btn btn-sm
+                  {{if
+                    (this.isChartModeActive 'line')
+                    'btn-primary'
+                    'btn-outline-secondary'
+                  }}"
+                title={{t "components.simulate_modal.line_chart"}}
+                aria-pressed={{this.isChartModeActive "line"}}
+                {{on "click" (fn this.switchChartMode "line")}}
+              >
+                <SvgIcon @icon="line_chart" @size="sm" />
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm
+                  {{if
+                    (this.isChartModeActive 'bar')
+                    'btn-primary'
+                    'btn-outline-secondary'
+                  }}"
+                title={{t "components.simulate_modal.bar_chart"}}
+                aria-pressed={{this.isChartModeActive "bar"}}
+                {{on "click" (fn this.switchChartMode "bar")}}
+              >
+                <SvgIcon @icon="bar_chart" @size="sm" />
+              </button>
+            </div>
+          {{/if}}
         {{/if}}
-        {{#if this.simulationTask.isRunning}}
-          <BsSpinner>
-            {{t "actions.loading"}}
-          </BsSpinner>
-        {{/if}}
-        <div
-          class="simulate-model__chart-container"
-          {{did-insert this.didInsertChartContainer}}
-        >
+        <div class="simulate-model__chart-wrapper">
+          <div
+            role="button"
+            tabindex="0"
+            class="simulate-model__chart-container simulate-model__chart-container--zoomable"
+            title={{t "components.simulate_modal.zoom_chart"}}
+            {{did-insert this.didInsertChartContainer}}
+            {{on "click" (fn this.openChartZoom "live")}}
+            {{on "keydown" (fn this.handleChartZoomKeydown "live")}}
+          ></div>
+          {{#if this.simulationTask.isRunning}}
+            <div class="simulate-model__chart-loading">
+              <BsSpinner @type="secondary" />
+            </div>
+          {{/if}}
         </div>
         {{#if (and this.currentDataset (not this.hasError))}}
           <div class="simulate-model__range__wrapper">
@@ -204,10 +294,34 @@
             <BsButton
               @type="outline-secondary"
               class="btn-sm ms-2"
+              title={{t "components.simulate_modal.save_result"}}
+              {{on "click" this.saveCurrentResult}}
+              disabled={{or
+                (not this.simulationResult)
+                this.isSavingResult
+                this.isCurrentResultSaved
+              }}
+            >
+              <FaIcon @icon="save" @prefix="fas" />
+            </BsButton>
+
+            <BsButton
+              @type="outline-secondary"
+              class="btn-sm ms-2"
+              title={{t "components.simulate_modal.download_result"}}
               {{on "click" this.downloadSimulationResults}}
               disabled={{not this.simulationResult}}
             >
-              <FaIcon @icon="download" @prefix="fas" />
+              <SvgIcon @icon="file_download" @size="sm" />
+            </BsButton>
+            <BsButton
+              @type="outline-secondary"
+              class="btn-sm"
+              {{on "click" this.downloadChartPng}}
+              disabled={{this.isChartDownloadDisabled}}
+              title={{t "components.simulate_modal.download_chart"}}
+            >
+              <SvgIcon @icon="image_download" @size="sm" />
             </BsButton>
           </div>
         {{/if}}
@@ -216,15 +330,727 @@
 
   </modal.Content>
   <modal.Trigger
-    {{on "click" (fn this.removePinOnClose modal)}}
+    {{on "click" (fn this.simulateFromTrigger modal)}}
     class={{if this.isSimulationPossible "" "disabled"}}
   >
     {{#unless this.isSimulationPossible}}
       <BsTooltip @title={{t "components.simulate_modal.disabled_tooltip"}} />
     {{/unless}}
-    <BsButton @type="secondary" disabled={{not this.isSimulationPossible}}>
+    <BsButton
+      @type="secondary"
+      disabled={{or (not this.isSimulationPossible) this.isBatchRunning}}
+    >
       {{t "actions.simulate"}}
     </BsButton>
   </modal.Trigger>
 
-</BasicDropdown>
+  </BasicDropdown>
+
+  <div
+    class="toolbar__field toolbar__field--compact"
+    title={{t "components.simulate_modal.deviation_count"}}
+  >
+    <SvgIcon @icon="tune" @size="xs" class="toolbar__field-icon" />
+    <Input
+      @type="number"
+      @value={{this.deviationCount}}
+      class="simulation-toolbar__deviation-count"
+      aria-label={{t "components.simulate_modal.deviation_count"}}
+      min="1"
+      max={{this.maxDeviationCount}}
+      step="1"
+      disabled={{this.isBatchRunning}}
+      {{on "change" this.updateDeviationCount}}
+    />
+  </div>
+</div>
+
+{{#if (and this.showInitialResultsProgress (not this.isBatchRunning))}}
+  {{#in-element this.batchProgressTarget insertBefore=null}}
+    <div class="simulation-batch-progress" role="status" aria-live="polite">
+      <BsSpinner @type="primary" @size="sm" />
+      <div class="simulation-batch-progress__body">
+        <strong>
+          {{#if (eq this.initialResultsTotal null)}}
+            {{t "components.simulate_modal.loading_results"}}
+          {{else}}
+            {{t "components.simulate_modal.results_loading_progress"
+              completed=this.initialResultsLoaded total=this.initialResultsTotal}}
+          {{/if}}
+        </strong>
+      </div>
+    </div>
+  {{/in-element}}
+{{/if}}
+
+{{#if this.isBatchRunning}}
+  {{#in-element this.batchProgressTarget insertBefore=null}}
+    <div class="simulation-batch-progress" role="status" aria-live="polite">
+      <BsSpinner @type="primary" @size="sm" />
+      <div class="simulation-batch-progress__body">
+        <strong>
+          {{t
+            "components.simulate_modal.batch_progress"
+            completed=this.completedSimulations
+            total=this.totalSimulations
+          }}
+        </strong>
+        <div class="simulation-batch-progress__track" aria-hidden="true">
+          <div
+            class="simulation-batch-progress__bar"
+            {{did-insert this.setBatchProgressBarWidth}}
+            {{did-update this.setBatchProgressBarWidth this.batchProgressPercent}}
+          ></div>
+        </div>
+        <small>
+          {{#if this.hasBatchEstimate}}
+            {{t
+              "components.simulate_modal.batch_remaining"
+              time=this.formattedRemainingTime
+            }}
+          {{else}}
+            {{t "components.simulate_modal.batch_estimating"}}
+          {{/if}}
+        </small>
+      </div>
+    </div>
+  {{/in-element}}
+{{/if}}
+
+<span
+  class="simulate-results-toggle"
+  {{did-insert (fn this.loadStoredResults false)}}
+>
+  {{#if this.pendingStoredResultsLoads}}
+    <span
+      class="simulate-results-toggle__loading"
+      role="status"
+      aria-label={{t "components.simulate_modal.loading_results"}}
+    >
+      <BsSpinner @size="sm" @type="secondary" />
+    </span>
+  {{else if (gt this.resultsCount 0)}}
+    <BsButton
+      @type="secondary"
+      class="btn-round simulate-results-toggle__button"
+      @size="md"
+      title={{t "components.simulate_modal.results"}}
+      {{on "click" this.openStoredResults}}
+    >
+      <SvgIcon @icon="bar_chart" @size="md" />
+      <span class="simulate-results-toggle__badge">{{this.resultsCount}}</span>
+    </BsButton>
+  {{/if}}
+</span>
+
+<BsModal
+  @open={{this.resultsOpen}}
+  @onHide={{this.closeStoredResults}}
+  @size="xl"
+  @position="center"
+  class="simulation-results-modal"
+  as |modal|
+>
+  <modal.header>
+    <h5 class="modal-title simulation-results-modal__title">
+      <SvgIcon @icon="bar_chart" @size="sm" />
+      {{t "components.simulate_modal.results"}}
+    </h5>
+  </modal.header>
+  <modal.body>
+    <div
+      class="simulation-results-layout
+        {{unless this.showsResultsList 'simulation-results-layout--collapsed'}}
+        {{unless (gt this.resultsCount 1) 'simulation-results-layout--single'}}"
+    >
+      {{#if (gt this.resultsCount 1)}}
+        <button
+          type="button"
+          class="btn btn-sm btn-light simulation-results-list-toggle"
+          title={{t "components.simulate_modal.toggle_results_list"}}
+          {{on "click" this.toggleResultsList}}
+        >
+          <SvgIcon
+            @icon={{if this.showsResultsList "chevron_left" "menu"}}
+            @size="sm"
+          />
+        </button>
+      {{/if}}
+      {{#if this.showsResultsList}}
+        <aside class="simulation-results-list">
+        {{#each this.storedResults as |result|}}
+          {{! template-lint-disable no-invalid-interactive }}
+          {{! This row contains its own interactive children (rename input, delete
+            button), so it can't take an interactive role without violating
+            require-presentational-children; the click-to-select is a plain
+            enhancement on top of an otherwise static container. }}
+          <div
+            class="simulation-result-item
+              {{if (eq result.id this.selectedStoredResult.id) 'active'}}"
+            {{on "click" (fn this.selectStoredResult result)}}
+          >
+            {{#if (eq result.id this.selectedStoredResult.id)}}
+              <button
+                type="button"
+                class="simulation-result-item__delete"
+                title={{t "components.simulate_modal.delete_result"}}
+                {{on "click" (fn this.deleteStoredResult result)}}
+              >
+                <FaIcon @icon="trash" @prefix="fas" @size="xs" />
+              </button>
+            {{/if}}
+            <Input
+              @value={{result.name}}
+              aria-label={{t "components.simulate_modal.result_name"}}
+              {{on "change" (fn this.renameStoredResult result)}}
+              {{on "blur" (fn this.renameStoredResult result)}}
+              {{on "click" (stop-propagation)}}
+            />
+            <small>{{result.displayCreatedAt}}</small>
+            <small>{{t "components.simulate_modal.result_model_version" version=@model.versionString}}</small>
+            {{#if result.scenarioName}}
+              <small>{{t "components.simulate_modal.result_scenario" name=result.scenarioName}}</small>
+            {{/if}}
+          </div>
+        {{/each}}
+        {{#if (gt this.resultsPages 1)}}
+          <div class="simulation-results-pagination">
+            <BsButton
+              @type="outline-secondary"
+              class="btn-round"
+              @size="sm"
+              disabled={{eq this.resultsPage 1}}
+              {{on
+                "click"
+                (fn this.changeResultsPage (sub this.resultsPage 1))
+              }}
+            >
+              <SvgIcon @icon="chevron_left" @size="xs" />
+            </BsButton>
+            <span class="simulation-results-pagination__label">
+              {{this.resultsPage}}
+              /
+              {{this.resultsPages}}
+            </span>
+            <BsButton
+              @type="outline-secondary"
+              class="btn-round"
+              @size="sm"
+              disabled={{eq this.resultsPage this.resultsPages}}
+              {{on
+                "click"
+                (fn this.changeResultsPage (add this.resultsPage 1))
+              }}
+            >
+              <SvgIcon @icon="chevron_right" @size="xs" />
+            </BsButton>
+          </div>
+        {{/if}}
+        </aside>
+      {{/if}}
+      <section class="simulation-results-chart">
+        {{#if this.selectedStoredResult}}
+          <BsNav @type="tabs" as |nav|>
+            {{#each this.tabNames as |tabName|}}
+              {{#if (this.isStoredTabVisible tabName)}}
+                <nav.item>
+                  <a
+                    href="javascript:void(0)"
+                    class="nav-link {{if (this.isTabActive tabName) 'active'}}"
+                    {{on "click" (fn this.switchTab tabName)}}
+                  >{{titleize tabName}}</a>
+                </nav.item>
+              {{/if}}
+            {{/each}}
+          </BsNav>
+          {{#if (eq this.activeTab "time-series")}}
+            <div class="simulation-result-extended">
+              <div class="simulation-result-top-actions">
+                <button
+                  type="button"
+                  class="btn btn-sm btn-outline-secondary
+                    {{if this.showStoredExtendedFunctions 'active'}}"
+                  aria-expanded={{this.showStoredExtendedFunctions}}
+                  title={{t "components.simulate_modal.extended_functions"}}
+                  {{on "click" this.toggleStoredExtendedFunctions}}
+                >
+                  <SvgIcon @icon="settings" @size="sm" />
+                  {{t "components.simulate_modal.extended_functions"}}
+                </button>
+                <BsButton
+                  @type="outline-secondary"
+                  @size="sm"
+                  title={{t "components.simulate_modal.download_result"}}
+                  {{on "click" this.downloadStoredResultAsJson}}
+                >
+                  <SvgIcon @icon="file_download" @size="sm" />
+                  {{t "components.simulate_modal.download_json"}}
+                </BsButton>
+                <Input
+                  @type="search"
+                  @value={{this.storedChartSearch}}
+                  class="form-control simulation-result-search"
+                  placeholder={{t "components.simulate_modal.search_outputs"}}
+                  aria-label={{t "components.simulate_modal.search_outputs"}}
+                />
+              </div>
+              {{#if this.showStoredExtendedFunctions}}
+                <div class="simulation-result-extended__panel">
+                  <div class="btn-group simulation-result-extended-tabs" role="group" aria-label={{t "components.simulate_modal.extended_functions"}}>
+                    <button type="button" class="btn btn-sm btn-outline-secondary {{if (eq this.storedExtendedTab 'inputs') 'active'}}" aria-pressed={{eq this.storedExtendedTab "inputs"}} {{on "click" (fn this.selectStoredExtendedTab "inputs")}}>
+                      {{t "components.simulate_modal.input_variables"}}
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary {{if (eq this.storedExtendedTab 'outputs') 'active'}}" aria-pressed={{eq this.storedExtendedTab "outputs"}} {{on "click" (fn this.selectStoredExtendedTab "outputs")}}>
+                      {{t "components.simulate_modal.output_variables"}}
+                    </button>
+                  </div>
+                  {{#if (eq this.storedExtendedTab "inputs")}}
+                  <div class="simulation-result-parameters">
+                    {{#each this.storedParameterInputs as |parameter|}}
+                      <label>
+                        <span title={{parameter.name}}>{{parameter.name}}</span>
+                        <input
+                          type="text"
+                          value={{parameter.value}}
+                          inputmode="decimal"
+                          {{on
+                            "input"
+                            (fn this.updateStoredParameter parameter.nodeId)
+                          }}
+                        />
+                      </label>
+                    {{else}}
+                      <small>{{t
+                          "components.simulate_modal.no_input_parameters"
+                        }}</small>
+                    {{/each}}
+                  </div>
+                  <BsButton
+                    @type="primary"
+                    @size="sm"
+                    disabled={{or
+                      this.isBatchRunning
+                      this.hasInvalidStoredParameters
+                      (eq this.storedParameterInputs.length 0)
+                      this.isStoredBatchFull
+                    }}
+                    title={{if
+                      this.isStoredBatchFull
+                      (t
+                        "components.simulate_modal.max_runs_reached"
+                        max=this.maxDeviationCount
+                      )
+                    }}
+                    {{on "click" this.addRunToStoredBatch}}
+                  >
+                    {{#if this.isBatchRunning}}
+                      <BsSpinner @size="sm" />
+                    {{/if}}
+                    {{t "components.simulate_modal.add_run"}}
+                  </BsButton>
+                  {{else}}
+                    <div
+                      class="simulation-result-output-sort"
+                      role="group"
+                      aria-label={{t "components.simulate_modal.sort_outputs"}}
+                    >
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-outline-secondary
+                          {{if (eq this.overviewOutputSort 'alphabetical') 'active'}}"
+                        aria-pressed={{eq this.overviewOutputSort "alphabetical"}}
+                        title={{t "components.simulate_modal.sort_alphabetical_hint"}}
+                        {{on "click" (fn this.setOverviewOutputSort "alphabetical")}}
+                      >
+                        {{t "components.simulate_modal.sort_alphabetical"}}
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-outline-secondary
+                          {{if (eq this.overviewOutputSort 'value') 'active'}}"
+                        aria-pressed={{eq this.overviewOutputSort "value"}}
+                        title={{t "components.simulate_modal.sort_by_value_hint"}}
+                        {{on "click" (fn this.setOverviewOutputSort "value")}}
+                      >
+                        {{t "components.simulate_modal.sort_by_value"}}
+                      </button>
+                    </div>
+                    <div class="simulation-result-output-options">
+                      {{#each this.overviewOutputOptions key="name" as |output|}}
+                        {{! Same layout as the run chips: swatch, toggle and
+                          invert control side by side; the toggle's click area
+                          covers the rest of the chip. }}
+                        <div
+                          class="btn btn-sm simulation-result-option simulation-result-output-option
+                            {{if output.enabled 'active'}}"
+                          title={{t "components.simulate_modal.output_toggle_hint" name=output.name}}
+                        >
+                          <input
+                            type="color"
+                            class="simulation-result-option__color"
+                            value={{output.color}}
+                            aria-label={{t "components.simulate_modal.output_color" name=output.name}}
+                            {{on "input" (fn this.setOverviewOutputColor output.name)}}
+                          />
+                          <button
+                            type="button"
+                            class="simulation-result-option__toggle simulation-result-output-option__name"
+                            aria-pressed={{output.enabled}}
+                            {{on "click" (fn this.toggleOverviewOutput output.name)}}
+                            {{on "contextmenu" (fn this.toggleOtherOverviewOutputs output.name)}}
+                          >{{output.name}}</button>
+                          <button
+                            type="button"
+                            class="simulation-result-option__action"
+                            title={{t "components.simulate_modal.output_invert_others_hint" name=output.name}}
+                            aria-label={{t "components.simulate_modal.output_invert_others_hint" name=output.name}}
+                            {{on "click" (fn this.toggleOtherOverviewOutputs output.name)}}
+                          >
+                            <FaIcon @icon="right-left" @prefix="fas" @size="xs" />
+                          </button>
+                        </div>
+                      {{/each}}
+                    </div>
+                  {{/if}}
+                </div>
+              {{/if}}
+            </div>
+            <div class="simulation-result-visibility-controls" role="group">
+              {{! A chip holds its color swatch next to its toggle button
+                (not inside it), so picking a color never toggles the layer. }}
+              <div
+                class="btn btn-sm simulation-result-option simulation-result-option--median
+                  {{if this.showStoredMedian 'active'}}"
+              >
+                <input
+                  type="color"
+                  class="simulation-result-option__color"
+                  value={{this.storedMedianColor}}
+                  aria-label={{t "components.simulate_modal.median_color"}}
+                  {{on "input" this.updateStoredMedianColor}}
+                />
+                <button
+                  type="button"
+                  class="simulation-result-option__toggle"
+                  aria-pressed={{this.showStoredMedian}}
+                  {{on "click" this.toggleStoredMedian}}
+                >{{t "components.simulate_modal.median"}}</button>
+              </div>
+              <div
+                class="btn btn-sm simulation-result-option simulation-result-option--tunnel
+                  {{if this.showStoredTunnel 'active'}}"
+              >
+                <input
+                  type="color"
+                  class="simulation-result-option__color"
+                  value={{this.storedTunnelColor}}
+                  aria-label={{t "components.simulate_modal.tunnel_color"}}
+                  {{on "input" this.updateStoredTunnelColor}}
+                />
+                <button
+                  type="button"
+                  class="simulation-result-option__toggle"
+                  aria-pressed={{this.showStoredTunnel}}
+                  {{on "click" this.toggleStoredTunnel}}
+                >{{t "components.simulate_modal.tunnel"}}</button>
+              </div>
+              <BsDropdown @closeOnMenuClick={{false}} as |dd|>
+                <dd.button @type="outline-secondary" class="btn-sm">
+                  {{t
+                    "components.simulate_modal.run_of"
+                    current=this.selectedStoredBatchRuns.length
+                    total=this.storedBatchDatasets.length
+                  }}
+                </dd.button>
+                <dd.menu>
+                  {{#each this.storedBatchRunOptions as |runNumber|}}
+                    <button
+                      type="button"
+                      class="dropdown-item
+                        {{if
+                          (this.isStoredBatchRunSelected (sub runNumber 1))
+                          'active'
+                        }}"
+                      {{on
+                        "click"
+                        (fn this.toggleStoredBatchRun (sub runNumber 1))
+                      }}
+                    >
+                      {{t
+                        "components.simulate_modal.simulation_run"
+                        number=runNumber
+                      }}
+                    </button>
+                  {{/each}}
+                </dd.menu>
+              </BsDropdown>
+              {{#each this.selectedStoredBatchRuns as |runIndex|}}
+                {{! Swatch, toggle and activate control side by side; the
+                  toggle's click area covers the rest of the chip. }}
+                <div
+                  class="btn btn-sm simulation-result-option simulation-result-option--run active {{if (eq this.activeStoredRun runIndex) 'simulation-result-option--current'}}"
+                  title={{t "components.simulate_modal.run_activation_hint"}}
+                >
+                  <input
+                    type="color"
+                    class="simulation-result-option__color"
+                    value={{this.getStoredRunColor runIndex}}
+                    aria-label={{t
+                      "components.simulate_modal.run_color"
+                      number=(add runIndex 1)
+                    }}
+                    {{on "input" (fn this.updateStoredRunColor runIndex)}}
+                  />
+                  <button
+                    type="button"
+                    class="simulation-result-option__toggle"
+                    {{on "click" (fn this.toggleStoredBatchRun runIndex)}}
+                    {{on "contextmenu" (fn this.activateStoredRun runIndex)}}
+                  >{{t
+                      "components.simulate_modal.simulation_run"
+                      number=(add runIndex 1)
+                    }}</button>
+                  <button
+                    type="button"
+                    class="simulation-result-option__action"
+                    title={{t "components.simulate_modal.run_activate_hint" number=(add runIndex 1)}}
+                    aria-label={{t "components.simulate_modal.run_activate_hint" number=(add runIndex 1)}}
+                    {{on "click" (fn this.activateStoredRun runIndex)}}
+                  >
+                    <FaIcon @icon="bullseye" @prefix="fas" @size="xs" />
+                  </button>
+                </div>
+              {{/each}}
+              <label class="simulation-result-y-axis-toggle">
+                <Input
+                  @type="checkbox"
+                  @checked={{this.useStoredTightYAxis}}
+                  {{on "change" this.toggleStoredYAxisRange}}
+                />
+                <span>{{t "components.simulate_modal.tight_y_axis"}}</span>
+              </label>
+            </div>
+            {{#if this.activeStoredRunChanges.length}}
+              <div class="simulation-result-input-changes">
+                <h6>{{t
+                    "components.simulate_modal.input_changes"
+                    number=(add this.activeStoredRun 1)
+                  }}</h6>
+                <ul>
+                  {{#each this.activeStoredRunChanges key="id" as |change|}}
+                    <li>
+                      <span class="simulation-result-input-changes__label" title={{change.name}}>{{change.name}}</span>
+                      <div class="simulation-result-input-changes__values">
+                        <del>{{change.before}}</del>
+                        {{! template-lint-disable no-bare-strings }}
+                        <span aria-hidden="true">→</span>
+                        {{! template-lint-enable no-bare-strings }}
+                        <ins>{{change.after}}</ins>
+                      </div>
+                    </li>
+                  {{/each}}
+                </ul>
+              </div>
+            {{/if}}
+            <div class="simulation-result-chart-grid">
+              {{#each this.filteredStoredChartCards key="id" as |card|}}
+                <article class="simulation-result-chart-card {{if (eq card.id 'all') 'simulation-result-chart-card--overview'}}">
+                  <div class="simulation-result-chart-card__header">
+                    <h6>{{card.title}}</h6>
+                    <button
+                      type="button"
+                      class="simulation-result-chart-card__download"
+                      title={{t "components.simulate_modal.download_chart"}}
+                      {{on
+                        "click"
+                        (fn this.downloadStoredChartCardPng card.id card.title)
+                      }}
+                    >
+                      <SvgIcon @icon="image_download" @size="xs" />
+                    </button>
+                  </div>
+                  <div
+                    class="simulation-result-chart-card__chart simulate-model__chart-container--zoomable"
+                    role="button"
+                    tabindex="0"
+                    title={{t "components.simulate_modal.zoom_chart"}}
+                    aria-label={{card.title}}
+                    data-chart-id={{card.id}}
+                    {{on "click" (fn this.openStoredCardZoom card.id)}}
+                    {{on "keydown" (fn this.handleStoredCardZoomKeydown card.id)}}
+                    {{did-insert this.didInsertStoredChartCard}}
+                    {{will-destroy this.willDestroyStoredChartCard}}
+                  ></div>
+                </article>
+              {{else}}
+                {{#if this.storedChartSearch}}
+                  <p class="text-muted" role="status">{{t
+                      "components.simulate_modal.no_matching_outputs"
+                    }}</p>
+                {{/if}}
+              {{/each}}
+            </div>
+            {{#if this.isGeneratingStoredChart}}
+              <div class="simulation-result-grid-loading">
+                <BsSpinner @type="secondary" />
+              </div>
+            {{/if}}
+          {{else}}
+            <div class="simulate-model__chart-wrapper">
+              <div
+                class="simulate-model__chart-container simulate-model__chart-container--zoomable"
+                role="button"
+                tabindex="0"
+                title={{t "components.simulate_modal.zoom_chart"}}
+                aria-label={{t "components.simulate_modal.zoom_chart"}}
+                {{on "click" (fn this.openChartZoom "stored")}}
+                {{on "keydown" (fn this.handleChartZoomKeydown "stored")}}
+                {{did-insert this.didInsertStoredChart}}
+              ></div>
+              {{#if this.isGeneratingStoredChart}}
+                <div class="simulate-model__chart-loading">
+                  <BsSpinner @type="secondary" />
+                </div>
+              {{/if}}
+            </div>
+          {{/if}}
+          {{#unless (eq this.activeTab "time-series")}}
+            <div class="simulation-results-chart__actions">
+            <BsButton
+              @type="outline-secondary"
+              class="btn-sm ms-2"
+              title={{t "components.simulate_modal.download_chart"}}
+              {{on "click" this.downloadStoredChartPng}}
+              disabled={{this.isStoredChartDownloadDisabled}}
+            >
+              <SvgIcon @icon="image_download" @size="sm" />
+            </BsButton>
+            </div>
+          {{/unless}}
+        {{else}}
+          <p>{{t "components.simulate_modal.no_results"}}</p>
+        {{/if}}
+      </section>
+    </div>
+  </modal.body>
+</BsModal>
+
+<BsModal
+  @open={{this.isChartZoomOpen}}
+  @onHide={{this.closeChartZoom}}
+  @size="xl"
+  @position="center"
+  class="simulate-chart-zoom-modal"
+  as |modal|
+>
+  <modal.header>
+    <h5 class="modal-title">{{this.zoomedChartTitle}}</h5>
+  </modal.header>
+  <modal.body>
+    {{#if (and (eq this.activeTab "time-series") (not this.zoomedStoredCardId))}}
+      <div
+        class="simulate-model__chart-mode-controls"
+        role="group"
+        aria-label={{t "components.simulate_modal.chart_type"}}
+      >
+        <button
+          type="button"
+          class="btn btn-sm
+            {{if
+              (this.isChartModeActive 'line')
+              'btn-primary'
+              'btn-outline-secondary'
+            }}"
+          title={{t "components.simulate_modal.line_chart"}}
+          aria-pressed={{this.isChartModeActive "line"}}
+          {{on "click" (fn this.switchChartMode "line")}}
+        >
+          <SvgIcon @icon="line_chart" @size="sm" />
+        </button>
+        <button
+          type="button"
+          class="btn btn-sm
+            {{if
+              (this.isChartModeActive 'bar')
+              'btn-primary'
+              'btn-outline-secondary'
+            }}"
+          title={{t "components.simulate_modal.bar_chart"}}
+          aria-pressed={{this.isChartModeActive "bar"}}
+          {{on "click" (fn this.switchChartMode "bar")}}
+        >
+          <SvgIcon @icon="bar_chart" @size="sm" />
+        </button>
+        {{#if (eq this.zoomedChartContext "stored")}}
+          <BsDropdown @closeOnMenuClick={{false}} as |dd|>
+            <dd.button
+              @type="outline-secondary"
+              class="btn-sm"
+              title={{t "components.simulate_modal.chart_colors"}}
+            >
+              <SvgIcon @icon="settings" @size="sm" />
+            </dd.button>
+            <dd.menu>
+              <div class="simulate-chart-colors-menu">
+                <h6 class="simulate-chart-colors-menu__title">
+                  {{t "components.simulate_modal.chart_colors"}}
+                </h6>
+                {{#each this.storedSeriesNames as |seriesName|}}
+                  <label class="simulate-chart-colors-menu__row">
+                    <span
+                      class="simulate-chart-colors-menu__label"
+                    >{{seriesName}}</span>
+                    <input
+                      type="color"
+                      value={{this.getStoredSeriesColor seriesName}}
+                      {{on "input" (fn this.setStoredSeriesColor seriesName)}}
+                    />
+                  </label>
+                {{/each}}
+                {{#if this.hasStoredColorOverrides}}
+                  <button
+                    type="button"
+                    class="btn btn-link btn-sm simulate-chart-colors-menu__reset"
+                    {{on "click" this.resetStoredSeriesColors}}
+                  >
+                    {{t "components.simulate_modal.reset_colors"}}
+                  </button>
+                {{/if}}
+              </div>
+            </dd.menu>
+          </BsDropdown>
+        {{/if}}
+      </div>
+    {{/if}}
+    <div class="chart-editor">
+      <div
+        class="simulate-chart-zoom__chart-container"
+        {{did-insert this.didInsertZoomedChartContainer}}
+      ></div>
+      {{#if (eq this.activeTab "time-series")}}
+        <ChartEditorSidebar
+          @open={{this.isChartEditorSidebarOpen}}
+          @results={{this.chartEditorResults}}
+          @currentResultId={{this.chartEditorOriginId}}
+          @loading={{this.isChartEditorLoading}}
+          @tightYAxis={{this.useStoredTightYAxis}}
+          @onToggleTightYAxis={{this.toggleZoomedYAxisRange}}
+          @onToggleSidebar={{this.toggleChartEditorSidebar}}
+          @onToggleVariable={{this.toggleChartEditorVariable}}
+          @onChangeSources={{this.changeChartEditorSources}}
+          @onExpandResult={{this.loadChartEditorResult}}
+        />
+      {{/if}}
+    </div>
+  </modal.body>
+  <modal.footer>
+    <BsButton
+      @type="outline-secondary"
+      {{on "click" this.downloadZoomedChartPng}}
+      disabled={{this.isZoomedChartDownloadDisabled}}
+    >
+      <SvgIcon @icon="image_download" @size="sm" />
+      {{t "components.simulate_modal.download_chart"}}
+    </BsButton>
+  </modal.footer>
+</BsModal>

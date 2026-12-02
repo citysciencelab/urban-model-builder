@@ -11,8 +11,17 @@ import type EventBus from './event-bus';
 import type ScenariosValue from 'hcu-urban-model-builder-client/models/scenarios-value';
 import type { LegacyRelationshipSchema } from '@warp-drive/core-types/schema/fields';
 import type ApplicationStateService from './application-state';
-import { NodeType } from 'hcu-urban-model-builder-backend';
+import {
+  NodeType,
+  type Edges,
+  type Nodes,
+  type SimulationModelData,
+} from 'hcu-urban-model-builder-backend';
+import { StoreEventSenderTransport } from 'hcu-urban-model-builder-client/services/store-event-emitter';
 import type IntlService from 'ember-intl/services/intl';
+import type ModelValidationService from './model-validation';
+import type { ModelValidationErrors } from './model-validation';
+import { createValidationSnapshot } from 'hcu-urban-model-builder-client/utils/validation-snapshot';
 
 export default class EmberReactConnectorService extends Service {
   @service declare applicationState: ApplicationStateService;
@@ -20,11 +29,13 @@ export default class EmberReactConnectorService extends Service {
   @service declare storeEventEmitter: StoreEventEmitterService;
   @service declare eventBus: EventBus;
   @service declare intl: IntlService;
+  @service declare modelValidation: ModelValidationService;
 
   @tracked selected: (Node | Edge)[] = [];
   @tracked currentModel: ModelsVersion | null = null;
   @tracked sidebarElement: HTMLElement | null = null;
   @tracked toolbarElement: HTMLElement | null = null;
+  @tracked validationErrors: Record<string, string> = {};
 
   get currentModelVersionId() {
     return this.currentModel!.id;
@@ -37,7 +48,9 @@ export default class EmberReactConnectorService extends Service {
       throw new Error(`Node with id ${id} not found`);
     }
 
-    return this.saveRecord(record, rawData);
+    const savedRecord = await this.saveRecord(record, rawData);
+    this.storeEventEmitter.emit(type, 'updated', savedRecord as any, StoreEventSenderTransport.LOCAL);
+    return savedRecord;
   }
 
   @action
@@ -46,7 +59,11 @@ export default class EmberReactConnectorService extends Service {
 
     record.modelsVersions = this.currentModel!;
 
-    return this.saveRecord(record, rawData);
+    const savedRecord = await this.saveRecord(record, rawData);
+    // Socket events intentionally ignore records already in Ember Data's store.
+    // Tell the React canvas about local creates immediately (not only after a reload).
+    this.storeEventEmitter.emit(type, 'created', savedRecord as any, StoreEventSenderTransport.LOCAL);
+    return savedRecord;
   }
 
   @action
@@ -119,6 +136,79 @@ export default class EmberReactConnectorService extends Service {
     }
 
     return true;
+  }
+
+  /**
+   * Checks the graph already held in Ember's store; no API reads occur. The
+   * simulation runs in a web worker (see the model-validation service), so
+   * only the snapshot is built here. Resolves with `null` when the check was
+   * superseded by a newer one or the model changed meanwhile.
+   */
+  @action
+  async validateModel(): Promise<ModelValidationErrors | null> {
+    const model = this.currentModel;
+    if (!model?.id) {
+      this.validationErrors = {};
+      return {};
+    }
+
+    let snapshot: SimulationModelData;
+    try {
+      const nodes = (await model.nodes).map((node) => {
+        return {
+          id: node.id!,
+          modelsVersionsId: model.id,
+          type: node.type,
+          name: node.name,
+          description: node.description,
+          data: node.data,
+          position: node.position,
+          height: node.height,
+          width: node.width,
+          parentId: node.parent?.id ?? null,
+          ghostParentId: node.ghostParent?.id ?? null,
+          isParameter: node.isParameter,
+          parameterMin: node.parameterMin ?? null,
+          parameterMax: node.parameterMax ?? null,
+          parameterStep: node.parameterStep ?? null,
+          parameterType: node.parameterType,
+          parameterOptions: node.parameterOptions ?? null,
+          isOutputParameter: node.isOutputParameter,
+        } as Nodes;
+      });
+      const edges = (await model.edges).map((edge) => {
+        return {
+          id: edge.id!,
+          modelsVersionsId: model.id,
+          type: edge.type,
+          sourceId: edge.source.id!,
+          targetId: edge.target.id!,
+          sourceHandle: edge.sourceHandle,
+          targetHandle: edge.targetHandle,
+          points: edge.points ?? null,
+        } as Edges;
+      });
+      snapshot = createValidationSnapshot(model, nodes, edges);
+    } catch (error) {
+      console.error('Model validation could not read the model:', error);
+      this.validationErrors = {};
+      return {};
+    }
+    if (this.currentModel !== model) {
+      return null;
+    }
+
+    const errors = await this.modelValidation.validate(model.id, snapshot);
+    if (errors === null || this.currentModel !== model) {
+      return null;
+    }
+    this.validationErrors = errors;
+    return errors;
+  }
+
+  @action
+  cancelModelValidation() {
+    this.modelValidation.cancel();
   }
 
   private saveRecord(record: Model, rawData: any) {
