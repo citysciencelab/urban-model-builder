@@ -14,6 +14,8 @@ import ChevronRight from "@material-design-icons/svg/sharp/chevron_right.svg";
 import Delete from "@material-design-icons/svg/sharp/delete_forever.svg";
 import AccountTree from "@material-design-icons/svg/sharp/account_tree.svg";
 import Rotate90Deg from "@material-design-icons/svg/sharp/crop_rotate.svg";
+import MapIcon from "@material-design-icons/svg/sharp/map.svg";
+import ListIcon from "@material-design-icons/svg/sharp/format_list_bulleted.svg";
 
 const iconMap = {
   stock: Inventory,
@@ -32,6 +34,8 @@ const iconMap = {
   "chevron-right": ChevronRight,
   close: Delete,
   rotate90deg: Rotate90Deg,
+  map: MapIcon,
+  list: ListIcon,
 } as const;
 
 export type IconNames = keyof typeof iconMap;

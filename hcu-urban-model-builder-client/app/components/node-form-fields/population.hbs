@@ -63,6 +63,16 @@
   />
 
 
+  <acc.item
+    @value="agent-names"
+    @title={{t "components.population.agent_names_title"}}
+  >
+    <NodeFormFields::AgentNames
+      @changeset={{@changeset}}
+      @disabled={{@disabled}}
+    />
+  </acc.item>
+
   <NodeFormFields::ParameterSettings
     @acc={{acc}}
     @form={{@form}}

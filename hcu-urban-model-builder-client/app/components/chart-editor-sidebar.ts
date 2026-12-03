@@ -1,6 +1,7 @@
 import { action } from '@ember/object';
 import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
+import type { OutputGroup } from 'hcu-urban-model-builder-client/components/output-group-picker';
 
 export type ChartEditorVariable = {
   name: string;
@@ -38,6 +39,11 @@ interface ChartEditorSidebarSignature {
     onToggleVariable: (resultId: string, variableName: string) => void;
     onChangeSources: (resultId: string, sourceIds: string[]) => void;
     onExpandResult: (resultId: string) => void;
+    groups: OutputGroup[];
+    canSaveGroups: boolean;
+    onApplyGroup: (resultId: string, group: OutputGroup) => void;
+    onSaveGroup: (name: string, variables: string[]) => Promise<boolean | void>;
+    onDeleteGroup: (group: OutputGroup) => Promise<void> | void;
   };
   Element: HTMLElement;
 }
@@ -127,6 +133,16 @@ export default class ChartEditorSidebarComponent extends Component<ChartEditorSi
 
   @action selectedCount(result: ChartEditorResult) {
     return result.variables.filter((variable) => variable.selected).length;
+  }
+
+  @action variableNames(result: ChartEditorResult) {
+    return result.variables.map((variable) => variable.name);
+  }
+
+  @action selectedVariableNames(result: ChartEditorResult) {
+    return result.variables
+      .filter((variable) => variable.selected)
+      .map((variable) => variable.name);
   }
 
   @action isSourceSelected(result: ChartEditorResult, sourceId: string) {

@@ -1,0 +1,303 @@
+{{!
+  Body of the OAF/ WFS form, split into what is requested from the server (1)
+  and what the primitive outputs (2). `@fields` is
+  the form component itself; the block renders its source selection.
+}}
+{{! Buttons in a <details> body (not its <summary>) are valid HTML. }}
+{{! template-lint-disable no-nested-interactive }}
+<BsAccordion class="sidebar-accordion" as |acc|>
+  <details class="feature-source-section" open>
+    <summary class="feature-source-section__header">
+      {{! template-lint-disable no-bare-strings }}
+      <span class="feature-source-section__step" aria-hidden="true">1</span>
+      <h6>{{t "components.ogc_api.section_fetch_title"}}</h6>
+    </summary>
+
+    {{yield}}
+
+    {{#if @fields.loadError}}
+      <div class="alert alert-danger" role="alert">
+        {{t "components.ogc_api.load_error"}}
+        {{@fields.loadError}}
+      </div>
+    {{/if}}
+
+    <@form.element
+      @label={{t "components.ogc_api.collection_label"}}
+      @property="collectionId"
+    >
+      <PowerSelect
+        @options={{@fields.availableCollections.value}}
+        @selected={{@fields.selectedCollection}}
+        @searchEnabled={{true}}
+        @searchField="title"
+        @disabled={{@fields.isCollectionSelectDisabled}}
+        @onChange={{@fields.onCollectionSelected}}
+        as |collection|
+      >
+        {{or collection.title collection.id}}
+      </PowerSelect>
+      {{#if (and @fields.selectedCollection @fields.collectionInfoUrl)}}
+        <a
+          class="feature-source-section__api-link"
+          href={{@fields.collectionInfoUrl}}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {{t "components.ogc_api.collection_info"}}
+          <FaIcon @icon="arrow-up-right-from-square" />
+        </a>
+      {{/if}}
+    </@form.element>
+
+    {{#let (not @changeset.dataProxy.data.collectionId) as |isDisabled|}}
+      <div class="row g-2">
+        <@form.element
+          class="col-6"
+          @label={{t "components.ogc_api.limit_label"}}
+          @controlType="number"
+          @value={{@changeset.dataProxy.data.query.limit}}
+          @onChange={{fn (mut-number @changeset.dataProxy.data.query.limit)}}
+          as |el|
+        >
+          <el.control disabled={{isDisabled}} />
+        </@form.element>
+
+        <@form.element
+          class="col-6"
+          @label={{t "components.ogc_api.offset_label"}}
+          @controlType="number"
+          @value={{@changeset.dataProxy.data.query.offset}}
+          @onChange={{fn (mut-number @changeset.dataProxy.data.query.offset)}}
+          as |el|
+        >
+          <el.control disabled={{isDisabled}} />
+        </@form.element>
+      </div>
+
+      <@form.element
+        class="field--with-info"
+        @label={{t "components.ogc_api.selected_properties_label"}}
+        @property="properties"
+      >
+        <Ui::InfoHint
+          @text={{t "components.ogc_api.hints.selected_properties"}}
+        />
+        <PowerSelectMultiple
+          @options={{@fields.propertiesSchema.value}}
+          @selected={{@fields.selectedProperties}}
+          @disabled={{not @fields.propertiesSchema.isResolved}}
+          @searchEnabled={{true}}
+          @searchField="title"
+          @onChange={{@fields.onPropertiesSelected}}
+          as |property|
+        >
+          {{property.title}}
+        </PowerSelectMultiple>
+      </@form.element>
+
+      <@form.element
+        class="field--with-info"
+        @controlType="switch"
+        @label={{t "components.ogc_api.include_geom_data_label"}}
+        @value={{not @changeset.dataProxy.data.query.skipGeometry}}
+        @onChange={{@fields.toggleSkipGeometry}}
+        as |el|
+      >
+        <el.control disabled={{isDisabled}} />
+        <Ui::InfoHint @text={{t "components.ogc_api.hints.include_geometry"}} />
+      </@form.element>
+    {{/let}}
+
+    <NodeFormFields::OgcApiFeatures::PropertyQuery
+      @acc={{acc}}
+      @form={{@form}}
+      @changeset={{@changeset}}
+      @apiId={{@fields.effectiveApiId}}
+      @baseUrl={{@fields.currentBaseUrl}}
+    >
+      <@form.element
+        class="field--with-info"
+        @label={{t "components.ogc_api.advanced_filter_label"}}
+        @controlType="textarea"
+        @property="data.query.filter"
+        as |el|
+      >
+        <Ui::InfoHint @text={{t "components.ogc_api.hints.advanced_filter"}} />
+        <el.control rows="2" disabled={{not @fields.selectedCollection}} />
+      </@form.element>
+    </NodeFormFields::OgcApiFeatures::PropertyQuery>
+
+    <p class="feature-source-section__counts">
+      <span>
+        <strong>{{if
+            (eq @fields.numberOfCurrentMatchingFeatures null)
+            "–"
+            @fields.numberOfCurrentMatchingFeatures
+          }}</strong>
+        {{t "components.ogc_api.counts.loaded"}}
+      </span>
+      <span>
+        <strong>{{if
+            (eq @fields.numberOfAllMatchingFeatures null)
+            "–"
+            @fields.numberOfAllMatchingFeatures
+          }}</strong>
+        {{t "components.ogc_api.counts.matching"}}
+      </span>
+      {{#if @fields.selectedCollection.itemCount}}
+        <span>
+          <strong>{{@fields.selectedCollection.itemCount}}</strong>
+          {{t "components.ogc_api.counts.total"}}
+        </span>
+      {{/if}}
+      <Ui::InfoHint @text={{t "components.ogc_api.hints.counts"}} />
+    </p>
+  </details>
+
+  <details class="feature-source-section --output" open>
+    <summary class="feature-source-section__header">
+      {{! template-lint-disable no-bare-strings }}
+      <span class="feature-source-section__step" aria-hidden="true">2</span>
+      <h6>{{t "components.ogc_api.section_output_title"}}</h6>
+    </summary>
+
+    <@form.element
+      class="field--with-info"
+      @controlType="switch"
+      @label={{t "components.ogc_api.count_output"}}
+      @value={{@changeset.dataProxy.data.dataTransform.count}}
+      @onChange={{@fields.toggleCount}}
+      as |el|
+    >
+      <el.control disabled={{not @fields.selectedCollection}} />
+      <Ui::InfoHint @text={{t "components.ogc_api.hints.count_output"}} />
+    </@form.element>
+
+    {{#unless @changeset.dataProxy.data.dataTransform.count}}
+      <@form.element
+        class="field--with-info"
+        @label={{t "components.ogc_api.values_label"}}
+      >
+        <Ui::InfoHint @text={{t "components.ogc_api.hints.values"}} />
+        <PowerSelectMultiple
+          @options={{@fields.outputValueGroups}}
+          @selected={{@fields.selectedOutputValues}}
+          @placeholder={{t "components.ogc_api.values_placeholder"}}
+          @searchEnabled={{true}}
+          @searchField="title"
+          @disabled={{not @fields.numericOutputFeatures.isResolved}}
+          @onChange={{@fields.onOutputValuesSelected}}
+          as |option|
+        >
+          {{option.title}}
+        </PowerSelectMultiple>
+      </@form.element>
+
+      <@form.element
+        class="field--with-info"
+        @label={{t "components.ogc_api.key_label"}}
+      >
+        <Ui::InfoHint @text={{t "components.ogc_api.hints.key"}} />
+        <PowerSelect
+          @options={{@fields.keyOptions}}
+          @selected={{@fields.selectedKeyProperty}}
+          @placeholder={{t "components.ogc_api.key_placeholder"}}
+          @searchEnabled={{true}}
+          @searchField="title"
+          @allowClear={{true}}
+          @disabled={{not @fields.hasOutputValues}}
+          @onChange={{@fields.onKeyPropertySelected}}
+          as |property|
+        >
+          {{property.title}}
+        </PowerSelect>
+      </@form.element>
+
+      {{#if @fields.isCoordinatesOutput}}
+        <div class="feature-source-points" role="status">
+          {{#let @fields.nonPointGeometries as |nonPoints|}}
+            {{#if nonPoints}}
+              <p class="feature-source-points__warning">
+                <FaIcon @icon="triangle-exclamation" />
+                {{t
+                  "components.ogc_api.points.non_point_warning"
+                  count=nonPoints.count
+                  total=nonPoints.total
+                  types=nonPoints.types
+                }}
+              </p>
+            {{/if}}
+          {{/let}}
+          {{#if
+            (and
+              @fields.isCoordinatesOnlyOutput
+              @changeset.dataProxy.isOutputParameter
+            )
+          }}
+            <p class="feature-source-points__ready">
+              <FaIcon @icon="check" />
+              {{t "components.ogc_api.points.ready"}}
+            </p>
+          {{else}}
+            <p>{{t "components.ogc_api.points.todo"}}</p>
+            <ul>
+              {{#unless @fields.isCoordinatesOnlyOutput}}
+                <li>
+                  <button
+                    type="button"
+                    class="btn btn-link btn-sm"
+                    {{on "click" @fields.useCoordinatesOnly}}
+                  >
+                    {{t "components.ogc_api.points.apply_coordinates"}}
+                  </button>
+                </li>
+              {{/unless}}
+              {{#unless @changeset.dataProxy.isOutputParameter}}
+                <li>
+                  <button
+                    type="button"
+                    class="btn btn-link btn-sm"
+                    {{on "click" @fields.markAsOutputParameter}}
+                  >
+                    {{t "components.ogc_api.points.apply_output"}}
+                  </button>
+                </li>
+              {{/unless}}
+            </ul>
+          {{/if}}
+        </div>
+      {{/if}}
+    {{/unless}}
+
+    <BsButton
+      @type="outline-secondary"
+      class="feature-source-section__preview"
+      @onClick={{@fields.openPreview}}
+      @disabled={{not @fields.selectedCollection}}
+    >
+      <FaIcon @icon="eye" />
+      {{t "components.ogc_api.preview"}}
+    </BsButton>
+
+    {{! Same output settings as every other primitive. }}
+    <NodeFormFields::ParameterSettings
+      @acc={{acc}}
+      @form={{@form}}
+      @changeset={{@changeset}}
+      @errors={{@errors}}
+      @inputVisible={{false}}
+      @outputVisible={{true}}
+      @disabled={{@disabled}}
+    />
+
+    <BsModalSimple
+      @title={{t "components.ogc_api.data_preview_title"}}
+      @open={{@fields.showPreviewModal}}
+      @onHide={{@fields.closePreview}}
+    >
+      {{! prettier-ignore }}
+      <pre><code>{{@fields.previewFeatures}}</code></pre>
+    </BsModalSimple>
+  </details>
+</BsAccordion>

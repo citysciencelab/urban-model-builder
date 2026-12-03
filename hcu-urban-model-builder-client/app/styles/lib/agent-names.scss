@@ -1,0 +1,135 @@
+// Population sidebar: one name field per agent (NodeFormFields::AgentNames).
+.agent-names {
+  display: flex;
+  flex-direction: column;
+  gap: get-spacer(2);
+}
+
+.agent-names__summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: get-spacer(2);
+
+  .btn-link {
+    padding: 0;
+  }
+}
+
+.agent-names__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 22rem;
+  overflow-y: auto;
+  border-top: var(--linie-haar) solid var(--grau-85);
+}
+
+.agent-names__row {
+  display: grid;
+  grid-template-columns: 2.5rem 1fr;
+  align-items: center;
+  gap: get-spacer(2);
+  padding: get-spacer(1) 0;
+  border-bottom: var(--linie-haar) solid var(--grau-85);
+}
+
+.agent-names__number {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--grau-meta);
+  text-align: right;
+}
+
+// Scatter tab: choosing agents to highlight and track (FloatingToolbar::AgentTracker).
+.agent-tracker {
+  display: flex;
+  flex-direction: column;
+  gap: get-spacer(2);
+  margin: get-spacer(2) 0;
+}
+
+.agent-tracker__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: get-spacer(2);
+}
+
+.agent-tracker__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: get-spacer(1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-tracker__picker {
+  display: flex;
+  flex-direction: column;
+  gap: get-spacer(2);
+  padding: get-spacer(2);
+  border: var(--linie-haar) solid var(--grau-85);
+  background-color: var(--paper-2);
+
+  .agent-tracker__chips {
+    max-height: 9rem;
+    overflow-y: auto;
+  }
+}
+
+.agent-tracker__group-title {
+  @include plan-label;
+
+  color: var(--grau-meta);
+  margin: 0;
+}
+
+.agent-tracker__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: get-spacer(1);
+  padding: 0 get-spacer(2);
+  min-height: 1.75rem;
+  border: var(--linie-haar) solid var(--grau-85);
+  border-radius: 0;
+  background-color: var(--paper);
+  color: var(--ink);
+  font-size: $font-size-sm;
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--ink);
+  }
+
+  &[aria-pressed="true"] {
+    border-color: var(--ink);
+    font-weight: $font-weight-bold;
+  }
+}
+
+// Track colour of an agent; the colour is data, the chip itself stays monochrome.
+.agent-tracker__swatch {
+  display: inline-block;
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 50%;
+  border: var(--linie-haar) solid var(--ink);
+}
+
+.agent-tracker__number {
+  font-family: var(--font-mono);
+  color: var(--grau-meta);
+}
+
+.agent-tracker__more {
+  color: var(--grau-meta);
+  font-size: $font-size-sm;
+}
+
+// Permanent name label of a tracked agent on the result map.
+.leaflet-tooltip.simulation-result-map__agent-label {
+  font-weight: $font-weight-bold;
+  padding: 0 get-spacer(1);
+}

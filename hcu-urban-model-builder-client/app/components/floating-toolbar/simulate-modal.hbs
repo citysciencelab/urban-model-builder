@@ -168,6 +168,22 @@
               </button>
             </div>
           {{/if}}
+          {{#if (eq this.activeTab "scatter-plot")}}
+            <FloatingToolbar::ScatterViewSwitch
+              @view={{this.scatterView}}
+              @onSwitch={{this.switchScatterView}}
+            />
+            <FloatingToolbar::AgentTracker
+              @groups={{this.liveAgentGroups}}
+              @tracked={{this.trackedAgents}}
+              @onlyTracked={{this.showOnlyTrackedAgents}}
+              @trails={{this.showAgentTrails}}
+              @onToggle={{this.toggleTrackedAgent}}
+              @onClear={{this.clearTrackedAgents}}
+              @onToggleOnly={{this.toggleOnlyTrackedAgents}}
+              @onToggleTrails={{this.toggleAgentTrails}}
+            />
+          {{/if}}
         {{/if}}
         <div class="simulate-model__chart-wrapper">
           <div
@@ -176,9 +192,20 @@
             class="simulate-model__chart-container simulate-model__chart-container--zoomable"
             title={{t "components.simulate_modal.zoom_chart"}}
             {{did-insert this.didInsertChartContainer}}
+            {{will-destroy this.willDestroyChartContainer}}
             {{on "click" (fn this.openChartZoom "live")}}
             {{on "keydown" (fn this.handleChartZoomKeydown "live")}}
           ></div>
+          {{#if
+            (and this.isScatterMapShown this.currentDataset (not this.hasError))
+          }}
+            <FloatingToolbar::SimulationResultMap
+              @view={{this.liveScatterView}}
+              @onRegister={{this.registerLiveMap}}
+              @onUnregister={{this.unregisterLiveMap}}
+              @fitKey={{this.currentDataset}}
+            />
+          {{/if}}
           {{#if this.simulationTask.isRunning}}
             <div class="simulate-model__chart-loading">
               <BsSpinner @type="secondary" />
@@ -187,21 +214,13 @@
         </div>
         {{#if (and this.currentDataset (not this.hasError))}}
           <div class="simulate-model__range__wrapper">
-            <div class="simulate-model__range">
-              <label for="time-range" class="form-label">
-                {{t "components.simulate_modal.controls"}}
-              </label>
-              <Input
-                @type="range"
-                class="form-range"
-                min={{0.01}}
-                max={{100}}
-                step={{0.01}}
-                id="time-range"
-                @value={{this.animationCursor}}
-                {{on "change" this.updateDatasetFromAnimationCursor}}
-              />
-            </div>
+            <FloatingToolbar::TimeStepSlider
+              @label={{t "components.simulate_modal.time_step"}}
+              @times={{this.currentDataset.times}}
+              @index={{this.liveStepIndex}}
+              @timeUnits={{@model.timeUnits}}
+              @onChange={{this.seekLiveStep}}
+            />
 
             <BsButton
               @type="secondary"
@@ -319,10 +338,26 @@
               class="btn-sm"
               {{on "click" this.downloadChartPng}}
               disabled={{this.isChartDownloadDisabled}}
-              title={{t "components.simulate_modal.download_chart"}}
+              title={{if
+                this.isScatterMapShown
+                (t "components.simulate_modal.download_map")
+                (t "components.simulate_modal.download_chart")
+              }}
             >
               <SvgIcon @icon="image_download" @size="sm" />
             </BsButton>
+            {{#if this.liveHasGeoPoints}}
+              <BsButton
+                @type="outline-secondary"
+                class="btn-sm"
+                title={{t "components.simulate_modal.download_geojson"}}
+                disabled={{this.simulationTask.isRunning}}
+                {{on "click" this.downloadLiveGeoJson}}
+              >
+                <SvgIcon @icon="file_download" @size="sm" />
+                {{t "components.simulate_modal.geojson"}}
+              </BsButton>
+            {{/if}}
           </div>
         {{/if}}
       </BsForm>
@@ -577,6 +612,33 @@
                   <SvgIcon @icon="settings" @size="sm" />
                   {{t "components.simulate_modal.extended_functions"}}
                 </button>
+                <div
+                  class="btn-group simulation-result-chart-view"
+                  role="group"
+                  aria-label={{t "components.simulate_modal.chart_view"}}
+                >
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-outline-secondary
+                      {{if (eq this.storedChartView 'standard') 'active'}}"
+                    aria-pressed={{eq this.storedChartView "standard"}}
+                    title={{t "components.simulate_modal.chart_view_standard_hint"}}
+                    {{on "click" (fn this.selectStoredChartView "standard")}}
+                  >
+                    {{t "components.simulate_modal.chart_view_standard"}}
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-outline-secondary
+                      {{if (eq this.storedChartView 'saved') 'active'}}"
+                    aria-pressed={{eq this.storedChartView "saved"}}
+                    title={{t "components.simulate_modal.chart_view_saved_hint"}}
+                    {{on "click" (fn this.selectStoredChartView "saved")}}
+                  >
+                    {{t "components.simulate_modal.chart_view_saved"}}
+                    <span class="simulation-result-chart-view__count">{{this.savedCharts.length}}</span>
+                  </button>
+                </div>
                 <BsButton
                   @type="outline-secondary"
                   @size="sm"
@@ -675,6 +737,16 @@
                         {{t "components.simulate_modal.sort_by_value"}}
                       </button>
                     </div>
+                    <OutputGroupPicker
+                      class="simulation-result-output-groups"
+                      @groups={{this.outputGroups}}
+                      @available={{this.overviewOutputNames}}
+                      @selected={{this.enabledOverviewOutputs}}
+                      @canSave={{this.canSaveChartSettings}}
+                      @onApply={{this.applyOverviewGroup}}
+                      @onSave={{this.saveOutputGroup}}
+                      @onDelete={{this.deleteOutputGroup}}
+                    />
                     <div class="simulation-result-output-options">
                       {{#each this.overviewOutputOptions key="name" as |output|}}
                         {{! Same layout as the run chips: swatch, toggle and
@@ -715,6 +787,66 @@
                 </div>
               {{/if}}
             </div>
+            {{#if (eq this.storedChartView "saved")}}
+            <div class="simulation-result-chart-grid">
+              {{#each this.savedChartCards key="id" as |saved|}}
+                <article class="simulation-result-chart-card">
+                  <div class="simulation-result-chart-card__header">
+                    <h6 title={{saved.name}}>{{saved.name}}</h6>
+                    <div class="simulation-result-chart-card__actions">
+                      {{#let (this.savedChartTag saved) as |tag|}}
+                        {{#if tag}}
+                          <span class="simulation-result-chart-card__tag">{{tag}}</span>
+                        {{/if}}
+                      {{/let}}
+                      <button
+                        type="button"
+                        class="simulation-result-chart-card__download"
+                        title={{t "components.simulate_modal.download_chart"}}
+                        {{on
+                          "click"
+                          (fn this.downloadSavedChartCardPng saved.id saved.name)
+                        }}
+                      >
+                        <SvgIcon @icon="image_download" @size="xs" />
+                      </button>
+                      {{#if this.canSaveChartSettings}}
+                        <button
+                          type="button"
+                          class="simulation-result-chart-card__download"
+                          title={{t "components.simulate_modal.delete_chart" name=saved.name}}
+                          aria-label={{t "components.simulate_modal.delete_chart" name=saved.name}}
+                          {{on "click" (fn this.deleteSavedChart saved)}}
+                        >
+                          <FaIcon @icon="trash" @prefix="fas" @size="xs" />
+                        </button>
+                      {{/if}}
+                    </div>
+                  </div>
+                  <div
+                    class="simulation-result-chart-card__chart simulate-model__chart-container--zoomable"
+                    role="button"
+                    tabindex="0"
+                    title={{t "components.simulate_modal.zoom_chart"}}
+                    aria-label={{saved.name}}
+                    data-saved-chart-id={{saved.id}}
+                    {{on "click" (fn this.openSavedChartZoom saved.id)}}
+                    {{on "keydown" (fn this.handleSavedChartZoomKeydown saved.id)}}
+                    {{did-insert this.didInsertSavedChartCard}}
+                    {{will-destroy this.willDestroySavedChartCard}}
+                  ></div>
+                </article>
+              {{else}}
+                <p class="simulation-result-saved-empty" role="status">
+                  {{if
+                    this.storedChartSearch
+                    (t "components.simulate_modal.no_matching_charts")
+                    (t "components.simulate_modal.no_saved_charts")
+                  }}
+                </p>
+              {{/each}}
+            </div>
+            {{else}}
             <div class="simulation-result-visibility-controls" role="group">
               {{! A chip holds its color swatch next to its toggle button
                 (not inside it), so picking a color never toggles the layer. }}
@@ -890,6 +1022,7 @@
                 {{/if}}
               {{/each}}
             </div>
+            {{/if}}
             {{#if this.isGeneratingStoredChart}}
               <div class="simulation-result-grid-loading">
                 <BsSpinner @type="secondary" />
@@ -906,7 +1039,16 @@
                 {{on "click" (fn this.openChartZoom "stored")}}
                 {{on "keydown" (fn this.handleChartZoomKeydown "stored")}}
                 {{did-insert this.didInsertStoredChart}}
+                {{will-destroy this.willDestroyStoredChart}}
               ></div>
+              {{#if (and this.isScatterMapShown this.storedCurrentDataset)}}
+                <FloatingToolbar::SimulationResultMap
+                  @view={{this.storedScatterView}}
+                  @onRegister={{this.registerStoredMap}}
+                  @onUnregister={{this.unregisterStoredMap}}
+                  @fitKey={{this.storedCurrentDataset}}
+                />
+              {{/if}}
               {{#if this.isGeneratingStoredChart}}
                 <div class="simulate-model__chart-loading">
                   <BsSpinner @type="secondary" />
@@ -915,16 +1057,56 @@
             </div>
           {{/if}}
           {{#unless (eq this.activeTab "time-series")}}
+            {{#if this.storedCurrentDataset}}
+              <FloatingToolbar::TimeStepSlider
+                class="mt-2"
+                @label={{t "components.simulate_modal.time_step"}}
+                @times={{this.storedCurrentDataset.times}}
+                @index={{this.storedScatterStepIndex}}
+                @timeUnits={{@model.timeUnits}}
+                @onChange={{this.seekStoredStep}}
+              />
+              <FloatingToolbar::AgentTracker
+                @groups={{this.storedAgentGroups}}
+                @tracked={{this.trackedAgents}}
+                @onlyTracked={{this.showOnlyTrackedAgents}}
+                @trails={{this.showAgentTrails}}
+                @onToggle={{this.toggleTrackedAgent}}
+                @onClear={{this.clearTrackedAgents}}
+                @onToggleOnly={{this.toggleOnlyTrackedAgents}}
+                @onToggleTrails={{this.toggleAgentTrails}}
+              />
+            {{/if}}
             <div class="simulation-results-chart__actions">
+            <FloatingToolbar::ScatterViewSwitch
+              class="me-auto"
+              @view={{this.scatterView}}
+              @onSwitch={{this.switchScatterView}}
+            />
             <BsButton
               @type="outline-secondary"
               class="btn-sm ms-2"
-              title={{t "components.simulate_modal.download_chart"}}
+              title={{if
+                this.isScatterMapShown
+                (t "components.simulate_modal.download_map")
+                (t "components.simulate_modal.download_chart")
+              }}
               {{on "click" this.downloadStoredChartPng}}
               disabled={{this.isStoredChartDownloadDisabled}}
             >
               <SvgIcon @icon="image_download" @size="sm" />
             </BsButton>
+            {{#if this.storedHasGeoPoints}}
+              <BsButton
+                @type="outline-secondary"
+                class="btn-sm ms-2"
+                title={{t "components.simulate_modal.download_geojson"}}
+                {{on "click" this.downloadStoredGeoJson}}
+              >
+                <SvgIcon @icon="file_download" @size="sm" />
+                {{t "components.simulate_modal.geojson"}}
+              </BsButton>
+            {{/if}}
             </div>
           {{/unless}}
         {{else}}
@@ -1022,11 +1204,59 @@
         {{/if}}
       </div>
     {{/if}}
+    {{#if this.zoomedPie}}
+      <div class="simulate-chart-pie-bar">
+        <button
+          type="button"
+          class="btn btn-sm btn-outline-secondary"
+          {{on "click" this.closeZoomedPie}}
+        >
+          <SvgIcon @icon="line_chart" @size="sm" />
+          {{t "components.simulate_modal.pie_back"}}
+        </button>
+      </div>
+    {{/if}}
     <div class="chart-editor">
-      <div
-        class="simulate-chart-zoom__chart-container"
-        {{did-insert this.didInsertZoomedChartContainer}}
-      ></div>
+      {{! The chart and, for a pie chart, its step selector straight below
+        it, side by side with the editor sidebar. }}
+      <div class="simulate-chart-zoom__chart-column">
+        <div
+          class="simulate-chart-zoom__chart-container"
+          {{did-insert this.didInsertZoomedChartContainer}}
+        ></div>
+        {{#if this.zoomedPie}}
+          <div
+            class="simulate-chart-pie-step"
+            role="group"
+            aria-label={{t "components.simulate_modal.pie_time_step"}}
+          >
+            <button
+              type="button"
+              class="btn btn-sm btn-outline-secondary"
+              title={{t "components.simulate_modal.pie_previous_step"}}
+              aria-label={{t "components.simulate_modal.pie_previous_step"}}
+              disabled={{not this.canStepZoomedPieBack}}
+              {{on "click" (fn this.stepZoomedPie -1)}}
+            >
+              <SvgIcon @icon="chevron_left" @size="xs" />
+            </button>
+            <span
+              class="simulate-chart-pie-step__label"
+              aria-live="polite"
+            >{{this.zoomedPieLabel}}</span>
+            <button
+              type="button"
+              class="btn btn-sm btn-outline-secondary"
+              title={{t "components.simulate_modal.pie_next_step"}}
+              aria-label={{t "components.simulate_modal.pie_next_step"}}
+              disabled={{not this.canStepZoomedPieForward}}
+              {{on "click" (fn this.stepZoomedPie 1)}}
+            >
+              <SvgIcon @icon="chevron_right" @size="xs" />
+            </button>
+          </div>
+        {{/if}}
+      </div>
       {{#if (eq this.activeTab "time-series")}}
         <ChartEditorSidebar
           @open={{this.isChartEditorSidebarOpen}}
@@ -1039,11 +1269,66 @@
           @onToggleVariable={{this.toggleChartEditorVariable}}
           @onChangeSources={{this.changeChartEditorSources}}
           @onExpandResult={{this.loadChartEditorResult}}
+          @groups={{this.outputGroups}}
+          @canSaveGroups={{this.canSaveChartSettings}}
+          @onApplyGroup={{this.applyChartEditorGroup}}
+          @onSaveGroup={{this.saveOutputGroup}}
+          @onDeleteGroup={{this.deleteOutputGroup}}
         />
       {{/if}}
     </div>
+    {{#if (and (eq this.activeTab "time-series") (not this.zoomedPie))}}
+      <small class="simulate-chart-zoom__hint">
+        {{t "components.simulate_modal.pie_click_hint"}}
+      </small>
+    {{/if}}
+    {{#let this.piePopoverView as |pie|}}
+      {{#if pie}}
+        <FloatingToolbar::ChartPiePopover
+          @x={{pie.x}}
+          @y={{pie.y}}
+          @title={{pie.title}}
+          @slices={{pie.slices}}
+          @omitted={{pie.omitted}}
+          @onOpen={{this.openPieInZoom}}
+          @onClose={{this.closePiePopover}}
+        />
+      {{/if}}
+    {{/let}}
   </modal.body>
   <modal.footer>
+    {{#if (and this.canSaveChartSettings (eq this.activeTab "time-series"))}}
+      <form class="simulate-chart-save" {{on "submit" this.saveZoomedChart}}>
+        <input
+          type="text"
+          class="form-control form-control-sm"
+          value={{this.chartEditorChartName}}
+          maxlength="255"
+          placeholder={{t "components.simulate_modal.chart_name"}}
+          aria-label={{t "components.simulate_modal.chart_name"}}
+          {{on "input" this.updateChartEditorChartName}}
+        />
+        <button
+          type="submit"
+          class="btn btn-sm btn-primary"
+          disabled={{not this.canSaveZoomedChart}}
+        >
+          {{#if this.isSavingChart}}
+            <BsSpinner @size="sm" />
+          {{else}}
+            <FaIcon @icon="save" @prefix="fas" />
+          {{/if}}
+          {{if
+            this.isUpdatingSavedChart
+            (t "components.simulate_modal.update_chart")
+            (t "components.simulate_modal.save_chart")
+          }}
+        </button>
+        {{#if this.chartSaveMessage}}
+          <span class="simulate-chart-save__message" role="status">{{this.chartSaveMessage}}</span>
+        {{/if}}
+      </form>
+    {{/if}}
     <BsButton
       @type="outline-secondary"
       {{on "click" this.downloadZoomedChartPng}}

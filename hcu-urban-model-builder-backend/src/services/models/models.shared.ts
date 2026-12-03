@@ -26,7 +26,13 @@ export const modelsMethods: Array<keyof ModelsService> = [
   'findSimulationResults',
   'renameSimulationResult',
   'addSimulationResultRun',
-  'deleteSimulationResult'
+  'deleteSimulationResult',
+  'findSimulationOutputGroups',
+  'saveSimulationOutputGroup',
+  'deleteSimulationOutputGroup',
+  'findSimulationCharts',
+  'saveSimulationChart',
+  'deleteSimulationChart'
 ]
 
 export const modelsClient = (client: ClientApplication) => {

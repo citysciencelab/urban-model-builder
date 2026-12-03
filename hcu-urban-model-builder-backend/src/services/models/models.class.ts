@@ -20,7 +20,12 @@ import {
   type SimulationResultsFind,
   type SimulationResultRename,
   type SimulationResultAddRun,
-  type SimulationResultRemove
+  type SimulationResultRemove,
+  type SimulationChartSettingsFind,
+  type SimulationChartSettingsRemove,
+  type SimulationOutputGroupSave,
+  type SimulationChartSave,
+  type SimulationChartConfig
 } from './models.schema.js'
 import { SimulationAdapter } from '../../shared/simulation-adapter/simulation-adapter.js'
 import { logger } from '../../logger.js'
@@ -51,6 +56,8 @@ export type { Models, ModelsData, ModelsPatch, ModelsQuery }
 // comes from the `maxSimulationBatchRuns` setting (config/default.json).
 const countSimulationRuns = (result: any) =>
   Array.isArray(result?.batchResults) ? result.batchResults.length : 1
+
+type ChartSettingsTable = 'simulation_output_groups' | 'simulation_charts'
 
 export interface ModelsParams extends KnexAdapterParams<ModelsQuery> {
   serializeForUMP?: boolean
@@ -274,6 +281,111 @@ export class ModelsService<ServiceParams extends Params = ModelsParams> extends 
     if (!existing) throw new BadRequest('Simulation result not found.')
     await this.assertModelVersionAccess(existing.modelsVersionsId, params.user, Roles.collaborator)
     await database('simulation_results').where({ id: data.id }).del()
+    return { id: data.id }
+  }
+
+  async findSimulationOutputGroups(data: SimulationChartSettingsFind, params?: ServiceParams) {
+    return this.findChartSettings('simulation_output_groups', data, params)
+  }
+
+  async saveSimulationOutputGroup(data: SimulationOutputGroupSave, params?: ServiceParams) {
+    // Each variable once, in the order given.
+    const variables = [...new Set(data.variables)]
+    return this.saveChartSettings(
+      'simulation_output_groups',
+      data,
+      { name: data.name, variables: JSON.stringify(variables) },
+      params
+    )
+  }
+
+  async deleteSimulationOutputGroup(data: SimulationChartSettingsRemove, params?: ServiceParams) {
+    return this.deleteChartSettings('simulation_output_groups', data, params)
+  }
+
+  async findSimulationCharts(data: SimulationChartSettingsFind, params?: ServiceParams) {
+    return this.findChartSettings('simulation_charts', data, params)
+  }
+
+  async saveSimulationChart(data: SimulationChartSave, params?: ServiceParams) {
+    // A compared result has to belong to the same model version.
+    const fixedResultIds = [
+      ...new Set(data.config.entries.flatMap((entry) => (entry.resultId ? [entry.resultId] : [])))
+    ]
+    if (fixedResultIds.length) {
+      const found = await this.app
+        .get('postgresqlClient')('simulation_results')
+        .whereIn('id', fixedResultIds)
+        .where({ modelsVersionsId: data.modelsVersionsId })
+        .pluck('id')
+      if (found.length !== fixedResultIds.length) {
+        throw new BadRequest('A chart can only compare results of its own model version.')
+      }
+    }
+    return this.saveChartSettings(
+      'simulation_charts',
+      data,
+      { name: data.name, config: JSON.stringify(data.config) },
+      params
+    )
+  }
+
+  async deleteSimulationChart(data: SimulationChartSettingsRemove, params?: ServiceParams) {
+    return this.deleteChartSettings('simulation_charts', data, params)
+  }
+
+  // Output groups and saved charts are read by every viewer of a model
+  // version and changed by its collaborators, like simulation results.
+  private async findChartSettings(
+    table: ChartSettingsTable,
+    data: SimulationChartSettingsFind,
+    params?: ServiceParams
+  ) {
+    if (!params?.user?.id) throw new Forbidden('Reading chart settings requires authentication.')
+    await this.assertModelVersionAccess(data.modelsVersionsId, params.user, Roles.viewer)
+    return this.app
+      .get('postgresqlClient')(table)
+      .where({ modelsVersionsId: data.modelsVersionsId })
+      .orderBy([
+        { column: 'name', order: 'asc' },
+        { column: 'createdAt', order: 'asc' }
+      ])
+  }
+
+  private async saveChartSettings(
+    table: ChartSettingsTable,
+    data: { modelsVersionsId: string; id?: string },
+    values: Record<string, unknown>,
+    params?: ServiceParams
+  ) {
+    if (!params?.user?.id) throw new Forbidden('Saving chart settings requires authentication.')
+    await this.assertModelVersionAccess(data.modelsVersionsId, params.user, Roles.collaborator)
+    const database = this.app.get('postgresqlClient')
+    if (data.id) {
+      const [updated] = await database(table)
+        .where({ id: data.id, modelsVersionsId: data.modelsVersionsId })
+        .update({ ...values, updatedAt: database.fn.now() })
+        .returning('*')
+      if (!updated) throw new BadRequest('Chart setting not found.')
+      return updated
+    }
+    const [created] = await database(table)
+      .insert({ ...values, modelsVersionsId: data.modelsVersionsId, createdBy: params.user.id })
+      .returning('*')
+    return created
+  }
+
+  private async deleteChartSettings(
+    table: ChartSettingsTable,
+    data: SimulationChartSettingsRemove,
+    params?: ServiceParams
+  ) {
+    if (!params?.user?.id) throw new Forbidden('Deleting chart settings requires authentication.')
+    const database = this.app.get('postgresqlClient')
+    const existing = await database(table).where({ id: data.id }).first()
+    if (!existing) throw new BadRequest('Chart setting not found.')
+    await this.assertModelVersionAccess(existing.modelsVersionsId, params.user, Roles.collaborator)
+    await database(table).where({ id: data.id }).del()
     return { id: data.id }
   }
 
@@ -627,10 +739,11 @@ export class ModelsService<ServiceParams extends Params = ModelsParams> extends 
           [
             table,
             chunk.map((row) => row.id),
-            ...columns.map((_column, i) =>
-              // Knex's RawBinding types do not model nullable PostgreSQL arrays,
-              // although `uuid[]` and `unnest` accept null elements.
-              chunk.map((row) => row.refs[i]) as unknown as string[]
+            ...columns.map(
+              (_column, i) =>
+                // Knex's RawBinding types do not model nullable PostgreSQL arrays,
+                // although `uuid[]` and `unnest` accept null elements.
+                chunk.map((row) => row.refs[i]) as unknown as string[]
             )
           ]
         )
@@ -868,7 +981,53 @@ export class ModelsService<ServiceParams extends Params = ModelsParams> extends 
       }
     }
 
+    await this.cloneChartSettings(currentModelVersion.id, newDraftModelVersion.id, params)
+
     return newDraftModelVersion
+  }
+
+  // Output groups name variables, not nodes, so they carry over as they are.
+  // Saved charts keep only their share drawn from whichever result they are
+  // shown for; the results they compared stay with the old version.
+  private async cloneChartSettings(
+    fromModelsVersionsId: string,
+    toModelsVersionsId: string,
+    params: ServiceParams | undefined
+  ) {
+    const database = this.app.get('postgresqlClient')
+    const createdBy = params?.user?.id ?? null
+
+    const groups = await database('simulation_output_groups').where({
+      modelsVersionsId: fromModelsVersionsId
+    })
+    if (groups.length) {
+      await database('simulation_output_groups').insert(
+        groups.map((group) => ({
+          modelsVersionsId: toModelsVersionsId,
+          createdBy,
+          name: group.name,
+          variables: JSON.stringify(group.variables)
+        }))
+      )
+    }
+
+    const charts = (
+      await database('simulation_charts').where({ modelsVersionsId: fromModelsVersionsId })
+    ).flatMap((chart) => {
+      const config = chart.config as SimulationChartConfig
+      const entries = config.entries.filter((entry) => entry.resultId === null)
+      return entries.length
+        ? [
+            {
+              modelsVersionsId: toModelsVersionsId,
+              createdBy,
+              name: chart.name,
+              config: JSON.stringify({ ...config, entries })
+            }
+          ]
+        : []
+    })
+    if (charts.length) await database('simulation_charts').insert(charts)
   }
 
   private async findAllModelVersions(modelId: string) {

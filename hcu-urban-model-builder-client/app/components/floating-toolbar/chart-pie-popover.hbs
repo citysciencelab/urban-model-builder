@@ -1,0 +1,34 @@
+<div
+  class="chart-pie-popover"
+  role="button"
+  tabindex="0"
+  title={{t "components.simulate_modal.pie_open_hint"}}
+  aria-label={{t "components.simulate_modal.pie_popover_label" title=@title}}
+  ...attributes
+  {{did-insert this.setup}}
+  {{did-update this.position @x @y}}
+  {{will-destroy this.teardown}}
+  {{on "click" @onOpen}}
+  {{on "keydown" this.handleKeydown}}
+>
+  <div class="chart-pie-popover__title">{{@title}}</div>
+  {{#if @slices.length}}
+    <div
+      class="chart-pie-popover__chart"
+      {{did-insert this.drawChart}}
+      {{did-update this.updateChart @slices}}
+    ></div>
+  {{else}}
+    <div class="chart-pie-popover__empty">
+      {{t "components.simulate_modal.pie_no_values"}}
+    </div>
+  {{/if}}
+  {{#if @omitted}}
+    <span class="chart-pie-popover__note">
+      {{t "components.simulate_modal.pie_omitted" count=@omitted}}
+    </span>
+  {{/if}}
+  <span class="chart-pie-popover__hint">
+    {{t "components.simulate_modal.pie_open_hint"}}
+  </span>
+</div>

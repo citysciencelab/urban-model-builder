@@ -1,0 +1,63 @@
+<fieldset class="agent-names" ...attributes>
+  {{#if this.rowCount}}
+    <div class="agent-names__summary">
+      <span>
+        {{t
+          "components.population.agent_names_count"
+          named=this.namedCount
+          total=this.populationSize
+        }}
+      </span>
+      {{#if this.names.length}}
+        <button
+          type="button"
+          class="btn btn-sm btn-link"
+          disabled={{@disabled}}
+          {{on "click" this.clearNames}}
+        >
+          {{t "components.population.agent_names_clear"}}
+        </button>
+      {{/if}}
+    </div>
+    <p class="form-text">{{t "components.population.agent_names_help"}}</p>
+    <ol class="agent-names__list">
+      {{#each this.rows key="number" as |row|}}
+        <li class="agent-names__row">
+          <label
+            class="agent-names__number"
+            for="agent-name-{{row.number}}"
+          >{{row.number}}</label>
+          <input
+            id="agent-name-{{row.number}}"
+            type="text"
+            class="form-control form-control-sm"
+            maxlength="255"
+            placeholder={{t
+              "components.population.agent_name_placeholder"
+              number=row.number
+            }}
+            value={{row.name}}
+            disabled={{@disabled}}
+            {{on "change" (fn this.changeName row.number)}}
+            {{on "paste" (fn this.pasteNames row.number)}}
+          />
+        </li>
+      {{/each}}
+    </ol>
+    {{#if this.isTruncated}}
+      <p class="form-text">
+        {{t "components.population.agent_names_truncated" count=this.rowCount}}
+      </p>
+    {{/if}}
+    {{#if this.hiddenNamedCount}}
+      <p class="form-text">
+        {{t
+          "components.population.agent_names_hidden"
+          count=this.hiddenNamedCount
+        }}
+      </p>
+    {{/if}}
+  {{else}}
+    <p class="form-text">{{t "components.population.agent_names_no_size"}}</p>
+  {{/if}}
+</fieldset>

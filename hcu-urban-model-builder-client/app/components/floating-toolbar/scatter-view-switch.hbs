@@ -1,0 +1,27 @@
+{{! Chooses whether the scatter tab draws its points as a chart or on a map. }}
+<div
+  class="simulate-model__chart-mode-controls"
+  role="group"
+  aria-label={{t "components.simulate_modal.scatter_view"}}
+  ...attributes
+>
+  <button
+    type="button"
+    class="btn btn-sm
+      {{if (eq @view 'chart') 'btn-primary' 'btn-outline-secondary'}}"
+    aria-pressed={{eq @view "chart"}}
+    {{on "click" (fn @onSwitch "chart")}}
+  >
+    {{t "components.simulate_modal.scatter_view_chart"}}
+  </button>
+  <button
+    type="button"
+    class="btn btn-sm
+      {{if (eq @view 'map') 'btn-primary' 'btn-outline-secondary'}}"
+    aria-pressed={{eq @view "map"}}
+    {{on "click" (fn @onSwitch "map")}}
+  >
+    <FaIcon @icon="map" />
+    {{t "components.simulate_modal.scatter_view_map"}}
+  </button>
+</div>

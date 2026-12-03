@@ -231,6 +231,24 @@ components:
     disclaimer: '*By clicking on Publish, you confirm that the model you have created will be published under the <a href="https://www.gnu.org/licenses/gpl-3.0.de.html" target="_blank">GPL 3.0 licence</a>.'
     ump_warning: Please send an email with information about the model to cut@hcu-hamburg.de so that the publication on the Urban Model Platform can be checked and approved
   simulate_modal:
+    scatter_view: View
+    scatter_view_chart: Chart
+    scatter_view_map: Map
+    map_caption: "x = longitude, y = latitude (WGS 84)"
+    map_points_skipped: "{count} points lie outside valid longitudes/latitudes and are not shown on the map."
+    map_no_points: There are no points for this time step.
+    time_step: Time step
+    time_step_value: "t = {time} {units} · step {step} of {total}"
+    points_count: "{count, plural, =1 {# point} other {# points}}"
+    track_agents: Track agents
+    tracked_agents: Tracked agents
+    untrack_agent: Stop tracking
+    only_tracked_agents: Tracked only
+    agent_trails: Trails
+    clear_tracked_agents: Reset
+    search_agents: Search name or number
+    more_agents: "{count, plural, =1 {One more agent} other {# more agents}} – search to find them."
+    no_matching_agents: No matching agents.
     simulation_name: Simulation name
     deviation_count: Number of simulation variations
     batch_progress: "{completed}/{total} simulations completed"
@@ -279,6 +297,45 @@ components:
     chart_editor_result_failed: The result could not be loaded.
     chart_sources: Data sources
     chart_sources_placeholder: Choose median, spread or runs
+    output_groups: Output groups
+    output_groups_hint: Saved selections of output variables, available to every simulation result of this model version
+    apply_output_group: Apply group…
+    no_output_groups: No groups saved
+    output_group_option: "{name} ({available}/{total})"
+    save_output_group: Save selection as group
+    delete_output_group: "Delete group “{name}”"
+    output_group_name: Group name
+    output_group_save_hint: "{count, plural, one {# selected output variable will be saved.} other {# selected output variables will be saved.}}"
+    confirm_overwrite_output_group: "A group “{name}” already exists. Do you want to replace it with the current selection?"
+    confirm_delete_output_group: "Do you want to delete the group “{name}”?"
+    output_group_save_failed: The group could not be saved.
+    chart_view: Chart selection
+    chart_view_standard: Standard
+    chart_view_standard_hint: The charts of this simulation run
+    chart_view_saved: Saved
+    chart_view_saved_hint: Charts saved in the chart editor, drawn for this result
+    no_saved_charts: No charts saved yet. Open a chart, adjust it in the chart editor and save it under a name.
+    no_matching_charts: No saved charts match your search.
+    chart_name: Chart name
+    save_chart: Save chart
+    update_chart: Update chart
+    chart_saved: Chart saved.
+    chart_save_failed: The chart could not be saved.
+    chart_save_nothing: Select at least one output variable in the chart editor.
+    confirm_overwrite_chart: "A chart “{name}” already exists. Do you want to replace it?"
+    confirm_delete_chart: "Do you want to delete the chart “{name}”?"
+    delete_chart: "Delete chart “{name}”"
+    pie_click_hint: Click a point in time in the chart to see its shares as a pie chart.
+    pie_open_hint: Click to show the pie chart full size
+    pie_popover_label: "Pie chart, {title}"
+    pie_no_values: There are no positive values at this point in time.
+    pie_omitted: "{count, plural, one {# value ≤ 0 is not shown.} other {# values ≤ 0 are not shown.}}"
+    pie_step: "Step {number}"
+    pie_back: Back to time series
+    pie_time_step: Pie chart time step
+    pie_previous_step: Previous time step
+    pie_next_step: Next time step
+    pie_chart_at: "Pie · t = {time}"
     sort_outputs: Sort output variables
     sort_alphabetical: A–Z
     sort_alphabetical_hint: Sort outputs alphabetically
@@ -295,6 +352,9 @@ components:
     confirm_delete_result: Are you sure you want to delete this simulation result?
     download_result: Download simulation result
     download_chart: Download current chart as PNG
+    download_map: Download current map as PNG
+    download_geojson: "Download the coordinates of all time steps as GeoJSON (points and agent trails, WGS 84)"
+    geojson: GeoJSON
     zoom_chart: Click to view chart in detail
     chart_colors: Dataset colors
     reset_colors: Reset colors
@@ -320,19 +380,13 @@ components:
     intro: Here you can edit the (simulation) settings of the model.
     publish_to_ump_label: Publish to Urban Model Platform
     auto_simulate_help: Starts a new simulation after every change.
-  data_transformation:
-    title: Data Transformations
-    select_all: Select all
-    data_key_field: Data Key Field
-    data_value_field: Data Value Field
   property_query:
-    title: Property Queries
-    add_query: Add
-    no_params: No query params selected
-    query_property: Query Property
-    query_property_operator: Query Property Operator
-    query_property_value: Query Property Value
-    filter_help_text: Enter a valid CQL2 filter expression
+    title: Filter
+    query_property: Attribute
+    query_property_operator: Operator
+    query_property_value: Value
+    add_query: Add condition
+    remove_query: Remove condition
   converter:
     mapping: Mapping
     input: Input
@@ -344,23 +398,59 @@ components:
     search_placeholder: "Search…"
     nothing_found: Nothing found
   ogc_api:
-    endpoint_label: OGC API Endpoint
-    load_error: 'Could not load data from the endpoint:'
+    section_fetch_title: Query
+    section_output_title: Output
+    endpoint_label: Data source
+    custom_source: "Custom URL (OGC API Features or WFS)…"
+    source_url_label: OGC API Features or WFS URL
+    source_url_placeholder: https://example.org/ogc
+    load_collections: Load
+    invalid_source_url: "Please enter a complete URL starting with http:// or https://."
+    source_kind:
+      oaf: "Detected: OGC API Features"
+      wfs: "Detected: WFS"
+    load_error: 'Could not load data from the source:'
+    apis_label: API
     more_info: More information about the API
     collection_info: More information about the collection
-    total: Total items
-    matching: Matching items
-    in_limit: Within limit
-    preview: Preview
     collection_label: Collection
-    apis_label: APIs
     limit_label: Limit
     offset_label: Offset
-    include_geom_data_label: Include Geometry Data?
-    selected_properties_label: Selected Properties
-    advanced_filter_title: Advanced Filter Query
-    advanced_filter_label: Filter (CQL2)
-    data_preview_title: Data Preview
+    selected_properties_label: Load attributes
+    include_geom_data_label: Load geometry
+    advanced_filter_label: CQL2 filter
+    counts:
+      loaded: loaded
+      matching: matching
+      total: total
+    count_output: Output count only
+    values_label: Values
+    values_placeholder: Complete features
+    value_groups:
+      coordinates: Coordinates
+      attributes: Attributes
+      numbers: Numbers
+    coordinates_output: "Coordinates [x, y]"
+    key_label: Key field
+    key_placeholder: "None – output a list"
+    preview: Preview
+    data_preview_title: Data preview
+    hints:
+      endpoint: "The connections configured in the model settings, or any OGC API Features or WFS address."
+      source_url: "Address of an OGC API Features service or WFS – the type is detected when loading."
+      selected_properties: "Loads only these attributes. Empty = all."
+      include_geometry: "Only needed for the “Geometry” value – coordinates and numbers always load the geometry."
+      advanced_filter: "CQL2 expression, e.g. tree_height > 10. Combined with the conditions above using AND."
+      counts: "loaded: features within the limit. matching: all that match the filters (“+” = the source reports no total). total: the whole collection."
+      count_output: "Outputs only the number of matching features. If the source reports no total, the loaded ones are counted."
+      values: "Empty: complete features. One value: a list. Several: one record per feature. “Coordinates [x, y]” shows the features as points in the results."
+      key: "Outputs a lookup by this attribute instead of a list, e.g. tree name → height."
+    points:
+      todo: "For points in the simulation results:"
+      apply_coordinates: Output coordinates only
+      apply_output: Mark as output parameter
+      ready: "Appears after the simulation in the “Scatter Plot” tab (chart or map)."
+      non_point_warning: "{count} of {total} features are not points ({types}) – the centre of their extent is used for them."
   parameter_settings:
     title: "Interface & Scenario"
     input: Input
@@ -438,6 +528,14 @@ components:
     delete: Delete scenario
     delete_confirm_title: Delete scenario?
     delete_confirm_body: "The scenario “{name}” will be deleted permanently. This cannot be undone."
+    search_placeholder: Search parameters or tags…
+    tag_filter: Filter by tags
+    filter_count: "{shown} of {total} parameters"
+    clear_filters: Reset filters
+    no_matches: No matching parameters.
+    edit_tags: Edit tags
+    add_tag: "Add tag … (Enter)"
+    remove_tag: "Remove tag “{tag}”"
   share:
     latest: Latest
     new_draft: New Draft
@@ -488,6 +586,14 @@ components:
       "Custom Function": Custom Function
       None: None
     network_function_label: Network Function
+    agent_names_title: Agent names
+    agent_names_count: "{named} of {total} agents named"
+    agent_names_help: "Agent n is Index() = n. Names appear in the scatter chart and on the map, where agents can be tracked. Pasting several lines fills the following agents."
+    agent_name_placeholder: "Agent {number}"
+    agent_names_clear: Remove all names
+    agent_names_truncated: "Only the first {count} agents can be named."
+    agent_names_hidden: "{count, plural, =1 {One name belongs to an agent beyond the population size and applies} other {# names belong to agents beyond the population size and apply}} again once the population grows."
+    agent_names_no_size: Set a population size first.
   state:
     start_active_label: Start Active
     residency_label: Residency

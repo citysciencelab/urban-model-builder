@@ -10,6 +10,11 @@ import {
   applyContainerVisibility,
 } from './container-visibility';
 
+// Same display names as in the primitives menu (app/utils/primitive-labels).
+const CUSTOM_NODE_NAMES: Partial<Record<NodeType, string>> = {
+  [NodeType.OgcApiFeatures]: 'OAF/ WFS',
+};
+
 export const useEmberEventListeners = () => {
   const emberReactConnector = useContext(EmberReactConnectorContext);
   const rfInstance = useReactFlow();
@@ -29,7 +34,7 @@ export const useEmberEventListeners = () => {
 
       const nodeData = {
         type: type,
-        name: `${NodeType[type]} ${rfInstance.getNodes().length + 1}`,
+        name: `${CUSTOM_NODE_NAMES[type as NodeType] ?? NodeType[type]} ${rfInstance.getNodes().length + 1}`,
         // Type-specific defaults (e.g. Variable's value: '0') are applied
         // server-side by nodeDataResolver, so an empty payload is enough here.
         data: {},

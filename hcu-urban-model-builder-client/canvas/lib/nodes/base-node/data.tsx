@@ -3,6 +3,7 @@ import { reactFlowNodeToNodeType, ReactFlowNodeType } from "../../declarations";
 import { Icon, IconNames } from "../../utils/icon.tsx";
 import { NodeParamsMapContext } from "../../context/node-params-map.tsx";
 import { Nodes, NodeType } from "hcu-urban-model-builder-backend";
+import { FeaturePreview } from "../feature-preview.tsx";
 
 // The app's own `data.*` field names (see each node type's .hbs form and
 // primitive-factory.ts), not the `simulation` package's constructor-argument
@@ -149,6 +150,15 @@ export const BaseNodeData = memo(({ id, type, data }: BaseNodeDataProps) => {
           {emberModel?.get("name")}
         </div>
       </div>
+
+      {type === ReactFlowNodeType.OgcApiFeatures && (
+        <FeaturePreview
+          nodeData={emberModel?.get("data") ?? {}}
+          ogcEndpoints={emberModel
+            ?.get("modelsVersions")
+            ?.get?.("ogcEndpoints")}
+        />
+      )}
 
       {tags.length > 0 && (
         <div className="react-flow__node-base__footer">

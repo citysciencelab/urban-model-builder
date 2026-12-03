@@ -231,6 +231,24 @@ components:
     disclaimer: '*Mit Klick auf Veröffentlichen bestätigen Sie, dass das von Ihnen erstellte Model unter der <a href="https://www.gnu.org/licenses/gpl-3.0.de.html" target="_blank">GPL-3.0 Lizenz</a> veröffentlicht wird.'
     ump_warning: Bitte eine Mail mit Informationen zum Modell an cut@hcu-hamburg.de schicken, damit die Veröffentlichung auf der Urban Model Platform geprüft und freigegeben werden kann
   simulate_modal:
+    scatter_view: Darstellung
+    scatter_view_chart: Diagramm
+    scatter_view_map: Karte
+    map_caption: "x = Längengrad, y = Breitengrad (WGS 84)"
+    map_points_skipped: "{count} Punkte liegen außerhalb gültiger Längen-/Breitengrade und werden auf der Karte nicht angezeigt."
+    map_no_points: Für diesen Zeitschritt gibt es keine Punkte.
+    time_step: Zeitschritt
+    time_step_value: "t = {time} {units} · Schritt {step} von {total}"
+    points_count: "{count, plural, =1 {# Punkt} other {# Punkte}}"
+    track_agents: Agenten verfolgen
+    tracked_agents: Verfolgte Agenten
+    untrack_agent: Nicht mehr verfolgen
+    only_tracked_agents: Nur verfolgte
+    agent_trails: Spuren
+    clear_tracked_agents: Zurücksetzen
+    search_agents: Name oder Nummer suchen
+    more_agents: "{count, plural, =1 {Ein weiterer Agent} other {# weitere Agenten}} – zum Finden suchen."
+    no_matching_agents: Keine passenden Agenten.
     simulation_name: Name der Simulation
     deviation_count: Anzahl der Simulationsvarianten
     batch_progress: "{completed}/{total} Simulationen ausgeführt"
@@ -279,6 +297,45 @@ components:
     chart_editor_result_failed: Das Ergebnis konnte nicht geladen werden.
     chart_sources: Datenquellen
     chart_sources_placeholder: Median, Streuung oder Läufe wählen
+    output_groups: Ausgabegruppen
+    output_groups_hint: Gespeicherte Auswahl von Ausgabevariablen, verfügbar für alle Simulationsergebnisse dieser Modellversion
+    apply_output_group: Gruppe anwenden…
+    no_output_groups: Keine Gruppen gespeichert
+    output_group_option: "{name} ({available}/{total})"
+    save_output_group: Auswahl als Gruppe speichern
+    delete_output_group: "Gruppe „{name}“ löschen"
+    output_group_name: Name der Gruppe
+    output_group_save_hint: "{count, plural, one {# ausgewählte Ausgabevariable wird gespeichert.} other {# ausgewählte Ausgabevariablen werden gespeichert.}}"
+    confirm_overwrite_output_group: "Eine Gruppe „{name}“ gibt es bereits. Möchten Sie sie mit der aktuellen Auswahl überschreiben?"
+    confirm_delete_output_group: "Möchten Sie die Gruppe „{name}“ löschen?"
+    output_group_save_failed: Die Gruppe konnte nicht gespeichert werden.
+    chart_view: Diagrammauswahl
+    chart_view_standard: Standard
+    chart_view_standard_hint: Die Diagramme dieses Simulationslaufs
+    chart_view_saved: Gespeichert
+    chart_view_saved_hint: Im Diagramm-Editor gespeicherte Diagramme, dargestellt für dieses Ergebnis
+    no_saved_charts: Noch keine Diagramme gespeichert. Öffnen Sie ein Diagramm, passen Sie es im Diagramm-Editor an und speichern Sie es unter einem Namen.
+    no_matching_charts: Keine gespeicherten Diagramme entsprechen Ihrer Suche.
+    chart_name: Name des Diagramms
+    save_chart: Diagramm speichern
+    update_chart: Diagramm aktualisieren
+    chart_saved: Diagramm gespeichert.
+    chart_save_failed: Das Diagramm konnte nicht gespeichert werden.
+    chart_save_nothing: Wählen Sie im Diagramm-Editor mindestens eine Ausgabevariable aus.
+    confirm_overwrite_chart: "Ein Diagramm „{name}“ gibt es bereits. Möchten Sie es überschreiben?"
+    confirm_delete_chart: "Möchten Sie das Diagramm „{name}“ löschen?"
+    delete_chart: "Diagramm „{name}“ löschen"
+    pie_click_hint: Klicken Sie auf einen Zeitpunkt im Diagramm, um dessen Anteile als Kreisdiagramm zu sehen.
+    pie_open_hint: Klicken, um das Kreisdiagramm groß anzuzeigen
+    pie_popover_label: "Kreisdiagramm, {title}"
+    pie_no_values: Zu diesem Zeitpunkt gibt es keine positiven Werte.
+    pie_omitted: "{count, plural, one {# Wert ≤ 0 wird nicht dargestellt.} other {# Werte ≤ 0 werden nicht dargestellt.}}"
+    pie_step: "Schritt {number}"
+    pie_back: Zurück zum Zeitverlauf
+    pie_time_step: Zeitpunkt des Kreisdiagramms
+    pie_previous_step: Vorheriger Zeitpunkt
+    pie_next_step: Nächster Zeitpunkt
+    pie_chart_at: "Kreis · t = {time}"
     sort_outputs: Ausgabevariablen sortieren
     sort_alphabetical: A–Z
     sort_alphabetical_hint: Ausgaben alphabetisch sortieren
@@ -295,6 +352,9 @@ components:
     confirm_delete_result: Sind Sie sicher, dass Sie dieses Simulationsergebnis löschen möchten?
     download_result: Simulationsergebnis herunterladen
     download_chart: Aktuelles Diagramm als PNG herunterladen
+    download_map: Aktuelle Karte als PNG herunterladen
+    download_geojson: "Koordinaten aller Zeitschritte als GeoJSON herunterladen (Punkte und Agentenspuren, WGS 84)"
+    geojson: GeoJSON
     zoom_chart: Klicken, um das Diagramm im Detail anzuzeigen
     chart_colors: Datenfarben
     reset_colors: Farben zurücksetzen
@@ -320,19 +380,13 @@ components:
     intro: Hier können Sie die (Simulations-)Einstellungen des Modells bearbeiten.
     publish_to_ump_label: Veröffentlichen auf Urban Model Platform
     auto_simulate_help: Startet nach jeder Änderung eine neue Simulation.
-  data_transformation:
-    title: Datentransformation
-    select_all: Alle auswählen
-    data_key_field: Schlüsselfeld
-    data_value_field: Wertfeld
   property_query:
-    title: Feld-Abfragen
-    add_query: Hinzufügen
-    no_params: Keine Parameter ausgewählt
-    query_property: Abfragefeld
+    title: Filter
+    query_property: Attribut
     query_property_operator: Operator
-    query_property_value: Abfragewert
-    filter_help_text: Geben Sie einen gültigen CQL2-Filterausdruck ein
+    query_property_value: Wert
+    add_query: Bedingung hinzufügen
+    remove_query: Bedingung entfernen
   converter:
     mapping: Mapping
     input: Eingabe
@@ -344,23 +398,59 @@ components:
     search_placeholder: "Suchbegriff…"
     nothing_found: Keine Ergebnisse
   ogc_api:
-    endpoint_label: OGC API Endpunkt
-    load_error: 'Daten konnten nicht vom Endpunkt geladen werden:'
+    section_fetch_title: Abfrage
+    section_output_title: Ausgabe
+    endpoint_label: Datenquelle
+    custom_source: "Eigene URL (OGC API Features oder WFS)…"
+    source_url_label: OGC-API-Features- oder WFS-URL
+    source_url_placeholder: https://example.org/ogc
+    load_collections: Laden
+    invalid_source_url: "Bitte eine vollständige URL mit http:// oder https:// eingeben."
+    source_kind:
+      oaf: "Erkannt: OGC API Features"
+      wfs: "Erkannt: WFS"
+    load_error: 'Daten konnten nicht von der Quelle geladen werden:'
+    apis_label: API
     more_info: Mehr Informationen zur API
     collection_info: Mehr Informationen zur Sammlung
-    total: Datensätze gesamt
-    matching: Passende Datensätze
-    in_limit: Datensätze im Limit
-    preview: Vorschau
     collection_label: Sammlung
-    apis_label: APIs
     limit_label: Limit
     offset_label: Offset
-    include_geom_data_label: Geometriedaten einschließen?
-    selected_properties_label: Ausgewählte Eigenschaften
-    advanced_filter_title: Erweiterte Filterabfrage
-    advanced_filter_label: Filter (CQL2)
+    selected_properties_label: Attribute laden
+    include_geom_data_label: Geometrie laden
+    advanced_filter_label: CQL2-Filter
+    counts:
+      loaded: geladen
+      matching: passend
+      total: gesamt
+    count_output: Nur Anzahl ausgeben
+    values_label: Werte
+    values_placeholder: Komplette Datensätze
+    value_groups:
+      coordinates: Koordinaten
+      attributes: Attribute
+      numbers: Zahlenwerte
+    coordinates_output: "Koordinaten [x, y]"
+    key_label: Schlüsselfeld
+    key_placeholder: "Keins – als Liste ausgeben"
+    preview: Vorschau
     data_preview_title: Daten-Vorschau
+    hints:
+      endpoint: "Die in den Modelleinstellungen konfigurierten Verbindungen oder eine beliebige OGC-API-Features- oder WFS-Adresse."
+      source_url: "Adresse eines OGC-API-Features-Dienstes oder WFS – der Typ wird beim Laden erkannt."
+      selected_properties: "Lädt nur diese Attribute. Leer = alle."
+      include_geometry: "Nur für den Wert „Geometry“ nötig – Koordinaten und Zahlenwerte laden die Geometrie immer."
+      advanced_filter: "CQL2-Ausdruck, z. B. baumhoehe > 10. Wird per UND mit den Bedingungen oben verknüpft."
+      counts: "geladen: Datensätze im Limit. passend: alle, die den Filtern entsprechen („+“ = die Quelle meldet keine Gesamtzahl). gesamt: die ganze Sammlung."
+      count_output: "Gibt nur die Anzahl passender Datensätze aus. Meldet die Quelle keine Gesamtzahl, werden die geladenen gezählt."
+      values: "Leer: komplette Datensätze. Ein Wert: eine Liste. Mehrere: ein Eintrag pro Datensatz. „Koordinaten [x, y]“ zeigt die Datensätze in den Ergebnissen als Punkte."
+      key: "Gibt statt einer Liste eine Zuordnung nach diesem Attribut aus, z. B. Baumname → Höhe."
+    points:
+      todo: "Für Punkte in den Simulationsergebnissen:"
+      apply_coordinates: Nur Koordinaten ausgeben
+      apply_output: Als Ausgabeparameter markieren
+      ready: "Erscheint nach der Simulation im Tab „Scatter Plot“ (Diagramm oder Karte)."
+      non_point_warning: "{count} von {total} Datensätzen sind keine Punkte ({types}) – für sie wird die Mitte ihrer Ausdehnung verwendet."
   parameter_settings:
     title: "Schnittstelle & Szenario"
     input: Eingabe
@@ -438,6 +528,14 @@ components:
     delete: Szenario löschen
     delete_confirm_title: Szenario löschen?
     delete_confirm_body: "Das Szenario „{name}“ wird endgültig gelöscht. Dies kann nicht rückgängig gemacht werden."
+    search_placeholder: Parameter oder Tag suchen…
+    tag_filter: Nach Tags filtern
+    filter_count: "{shown} von {total} Parametern"
+    clear_filters: Filter zurücksetzen
+    no_matches: Keine passenden Parameter.
+    edit_tags: Tags bearbeiten
+    add_tag: "Tag hinzufügen … (Enter)"
+    remove_tag: "Tag „{tag}“ entfernen"
   share:
     latest: Neuestes
     new_draft: Neuer Entwurf
@@ -488,6 +586,14 @@ components:
       "Custom Function": Benutzerdefinierte Funktion
       None: Keine
     network_function_label: Netzwerkfunktion
+    agent_names_title: Agentennamen
+    agent_names_count: "{named} von {total} Agenten benannt"
+    agent_names_help: "Agent n entspricht Index() = n. Namen erscheinen im Streudiagramm und auf der Karte, wo sich die Agenten verfolgen lassen. Mehrere Zeilen einfügen füllt die folgenden Agenten."
+    agent_name_placeholder: "Agent {number}"
+    agent_names_clear: Alle Namen entfernen
+    agent_names_truncated: "Benennbar sind die ersten {count} Agenten."
+    agent_names_hidden: "{count, plural, =1 {Ein Name gehört zu einem Agenten jenseits der Populationsgröße und gilt} other {# Namen gehören zu Agenten jenseits der Populationsgröße und gelten}} wieder, sobald die Population wächst."
+    agent_names_no_size: Zuerst eine Populationsgröße festlegen.
   state:
     start_active_label: Aktiv zum Start
     residency_label: Vorhaltezeit

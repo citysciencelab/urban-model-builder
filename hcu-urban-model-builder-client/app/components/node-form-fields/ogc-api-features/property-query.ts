@@ -13,6 +13,8 @@ export interface NodeFormFieldsOgcApiFeaturesPropertyQuerySignature {
   // The arguments accepted by the component
   Args: {
     changeset: TrackedChangeset<Node>;
+    // resolved by the parent form: empty for single API endpoints, null while no source is selected
+    apiId: string | null;
     baseUrl?: string;
   };
   // Any blocks yielded by the component
@@ -38,17 +40,18 @@ export default class NodeFormFieldsOgcApiFeaturesPropertyQueryComponent extends 
 
   @cached
   get queryableProperties() {
-    const apiId = this.args.changeset.dataProxy.data.apiId;
+    const apiId = this.args.apiId;
+    const baseUrl = this.args.baseUrl;
     const collectionId = this.collectionId;
     const fetch = async () => {
-      if (!apiId || !collectionId) {
+      if (apiId === null || apiId === undefined || !collectionId) {
         return null;
       }
 
       const res = await this.ogcApiFeatures.getQueryableProperties(
         apiId,
         collectionId,
-        this.args.baseUrl,
+        baseUrl,
       );
 
       return Object.entries(res).map(([id, value]) => ({

@@ -105,6 +105,18 @@
                       </dd.menu>
                     </BsDropdown>
                 {{/if}}
+                {{#if (or @groups.length @canSaveGroups)}}
+                  <OutputGroupPicker
+                    class="chart-editor-result__groups"
+                    @groups={{@groups}}
+                    @available={{this.variableNames result}}
+                    @selected={{this.selectedVariableNames result}}
+                    @canSave={{@canSaveGroups}}
+                    @onApply={{fn @onApplyGroup result.id}}
+                    @onSave={{@onSaveGroup}}
+                    @onDelete={{@onDeleteGroup}}
+                  />
+                {{/if}}
                 <div class="chart-editor-result__filter">
                   <input
                     type="search"

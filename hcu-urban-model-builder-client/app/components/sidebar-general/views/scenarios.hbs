@@ -51,6 +51,63 @@
       </div>
     </div>
   {{/if}}
+  {{#if this.scenarioValues.length}}
+    <div class="scenario-panel__filter">
+      <div class="scenario-panel__search">
+        <FaIcon @icon="search" />
+        <input
+          type="search"
+          class="form-control form-control-sm"
+          placeholder={{t "components.scenarios.search_placeholder"}}
+          aria-label={{t "components.scenarios.search_placeholder"}}
+          value={{this.searchTerm}}
+          {{on "input" this.updateSearch}}
+        />
+      </div>
+      {{#if this.allTags.length}}
+        <div
+          class="scenario-panel__tag-filter"
+          role="group"
+          aria-label={{t "components.scenarios.tag_filter"}}
+        >
+          {{#each this.allTags as |tag|}}
+            <button
+              type="button"
+              class="scenario-tag scenario-tag--filter
+                {{if (this.isTagActive tag) 'is-active'}}"
+              aria-pressed={{this.isTagActive tag}}
+              {{on "click" (fn this.toggleTagFilter tag)}}
+            >
+              {{tag}}
+            </button>
+          {{/each}}
+        </div>
+      {{/if}}
+      {{#if this.isFiltering}}
+        <div class="scenario-panel__filter-status">
+          <span>
+            {{t
+              "components.scenarios.filter_count"
+              shown=this.visibleScenarioValues.length
+              total=this.scenarioValues.length
+            }}
+          </span>
+          <button
+            type="button"
+            class="btn btn-link btn-sm"
+            {{on "click" this.clearFilters}}
+          >
+            {{t "components.scenarios.clear_filters"}}
+          </button>
+        </div>
+      {{/if}}
+    </div>
+    <datalist id="scenario-tag-suggestions">
+      {{#each this.allTags as |tag|}}
+        <option value={{tag}}></option>
+      {{/each}}
+    </datalist>
+  {{/if}}
   <div class="sidebar__content sidebar__content--scenarios">
   <SaveStateManager as |saveAction isSaving isError|>
     {{! SCENARIO ERROR }}
@@ -64,7 +121,11 @@
     {{! DEFAULT SCENARIO }}
 
     {{#if this.defaultScenario}}
-      {{#each this.scenarioValues as |scenarioValue|}}
+      {{#each this.visibleScenarioValues as |scenarioValue|}}
+        {{#let
+          (this.tagsOf scenarioValue) (this.isEditingTags scenarioValue)
+          as |tags isEditingTags|
+        }}
         <div
           class="scenario__value
             {{if
@@ -82,7 +143,61 @@
                   {{t "components.scenarios.changed"}}
                 </span>
               {{/if}}
+              {{#if @modelVersion.canEdit}}
+                <button
+                  type="button"
+                  class="scenario__value__tag-toggle
+                    {{if isEditingTags 'is-active'}}"
+                  title={{t "components.scenarios.edit_tags"}}
+                  aria-label={{t "components.scenarios.edit_tags"}}
+                  aria-pressed={{isEditingTags}}
+                  {{on "click" (fn this.toggleTagEditor scenarioValue)}}
+                >
+                  <FaIcon @icon="tag" />
+                </button>
+              {{/if}}
             </div>
+
+            {{#if (or tags.length isEditingTags)}}
+              <div class="scenario__value__tags">
+                {{#each tags as |tag|}}
+                  <span class="scenario-tag">
+                    {{tag}}
+                    {{#if isEditingTags}}
+                      <button
+                        type="button"
+                        class="scenario-tag__remove"
+                        aria-label={{t
+                          "components.scenarios.remove_tag"
+                          tag=tag
+                        }}
+                        {{on "click" (fn this.removeTag scenarioValue tag)}}
+                      >
+                        <FaIcon @icon="times" />
+                      </button>
+                    {{/if}}
+                  </span>
+                {{/each}}
+                {{#if isEditingTags}}
+                  <form
+                    class="scenario__value__tag-form"
+                    {{on "submit" (fn this.addTag scenarioValue)}}
+                  >
+                    <input
+                      name="tag"
+                      class="form-control form-control-sm"
+                      list="scenario-tag-suggestions"
+                      maxlength="40"
+                      autocomplete="off"
+                      placeholder={{t "components.scenarios.add_tag"}}
+                      aria-label={{t "components.scenarios.add_tag"}}
+                      {{did-insert this.focusElement}}
+                      {{on "keydown" this.onTagInputKeydown}}
+                    />
+                  </form>
+                {{/if}}
+              </div>
+            {{/if}}
 
             {{#if (or (eq node.parameterType "boolean") (eq node.type 4))}}
               <SidebarGeneral::ParameterBool
@@ -119,6 +234,13 @@
             {{/if}}
           {{/let}}
         </div>
+        {{/let}}
+      {{else}}
+        {{#if this.isFiltering}}
+          <p class="scenario-panel__no-matches">
+            {{t "components.scenarios.no_matches"}}
+          </p>
+        {{/if}}
       {{/each}}
       {{#unless @modelVersion.isPublished}}
         <hr />

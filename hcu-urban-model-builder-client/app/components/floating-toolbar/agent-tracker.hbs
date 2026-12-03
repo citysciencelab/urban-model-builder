@@ -1,0 +1,117 @@
+{{#if this.hasAgents}}
+  <div class="agent-tracker" ...attributes>
+    <div class="agent-tracker__bar">
+      <button
+        type="button"
+        class="btn btn-sm
+          {{if this.isPickerOpen 'btn-primary' 'btn-outline-secondary'}}"
+        aria-expanded={{this.isPickerOpen}}
+        {{on "click" this.togglePicker}}
+      >
+        <FaIcon @icon="bullseye" />
+        {{t "components.simulate_modal.track_agents"}}
+      </button>
+      {{#if this.hasTracked}}
+        <ul
+          class="agent-tracker__chips"
+          aria-label={{t "components.simulate_modal.tracked_agents"}}
+        >
+          {{#each this.trackedChips as |chip|}}
+            <li>
+              <button
+                type="button"
+                class="agent-tracker__chip"
+                aria-pressed="true"
+                title={{t "components.simulate_modal.untrack_agent"}}
+                {{on "click" (fn @onToggle chip.key)}}
+              >
+                <span
+                  class="agent-tracker__swatch"
+                  style={{html-safe (concat "background-color: " chip.color)}}
+                ></span>
+                {{chip.label}}
+                <FaIcon @icon="times" @size="xs" />
+              </button>
+            </li>
+          {{/each}}
+        </ul>
+        <div class="form-check form-switch mb-0">
+          <input
+            id="{{this.idPrefix}}-only"
+            class="form-check-input"
+            type="checkbox"
+            checked={{@onlyTracked}}
+            {{on "change" @onToggleOnly}}
+          />
+          <label class="form-check-label" for="{{this.idPrefix}}-only">
+            {{t "components.simulate_modal.only_tracked_agents"}}
+          </label>
+        </div>
+        <div class="form-check form-switch mb-0">
+          <input
+            id="{{this.idPrefix}}-trails"
+            class="form-check-input"
+            type="checkbox"
+            checked={{@trails}}
+            {{on "change" @onToggleTrails}}
+          />
+          <label class="form-check-label" for="{{this.idPrefix}}-trails">
+            {{t "components.simulate_modal.agent_trails"}}
+          </label>
+        </div>
+        <button
+          type="button"
+          class="btn btn-sm btn-link"
+          {{on "click" @onClear}}
+        >
+          {{t "components.simulate_modal.clear_tracked_agents"}}
+        </button>
+      {{/if}}
+    </div>
+
+    {{#if this.isPickerOpen}}
+      <div class="agent-tracker__picker">
+        <input
+          type="search"
+          class="form-control form-control-sm"
+          placeholder={{t "components.simulate_modal.search_agents"}}
+          aria-label={{t "components.simulate_modal.search_agents"}}
+          value={{this.query}}
+          {{on "input" this.search}}
+        />
+        {{#each this.groups as |group|}}
+          <p class="agent-tracker__group-title">{{group.name}}</p>
+          {{#if group.agents.length}}
+            <ul class="agent-tracker__chips">
+              {{#each group.agents key="key" as |agent|}}
+                <li>
+                  <button
+                    type="button"
+                    class="agent-tracker__chip"
+                    aria-pressed={{if agent.isTracked "true" "false"}}
+                    {{on "click" (fn @onToggle agent.key)}}
+                  >
+                    <span class="agent-tracker__number">{{agent.number}}</span>
+                    {{agent.name}}
+                  </button>
+                </li>
+              {{/each}}
+            </ul>
+            {{#if group.moreCount}}
+              <p class="agent-tracker__more">
+                {{t
+                  "components.simulate_modal.more_agents"
+                  count=group.moreCount
+                }}
+              </p>
+            {{/if}}
+          {{else}}
+            <p class="agent-tracker__more">
+              {{t "components.simulate_modal.no_matching_agents"}}
+            </p>
+          {{/if}}
+        {{/each}}
+      </div>
+    {{/if}}
+  </div>
+{{/if}}

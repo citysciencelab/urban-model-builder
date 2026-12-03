@@ -1,0 +1,257 @@
+// "?" icon explaining the field next to it (Ui::InfoHint).
+.info-hint {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  line-height: 1;
+  color: var(--grau-55);
+  font-size: 0.85em;
+  cursor: help;
+
+  &:hover,
+  &:focus-visible {
+    color: var(--ink);
+    outline: none;
+  }
+}
+
+// Puts a form element's "?" hint right after its label text; everything
+// else in the element keeps the full width.
+.field--with-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.35rem;
+
+  > * {
+    flex: 1 0 100%;
+    min-width: 0;
+  }
+
+  > .form-label,
+  > .info-hint {
+    flex: 0 0 auto;
+  }
+
+  // Switches render input, block and label inside one .form-check.
+  .form-check {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 0.35rem;
+
+    > .form-check-label {
+      order: 1;
+    }
+
+    > .info-hint {
+      order: 2;
+    }
+
+    > .invalid-feedback,
+    > .form-text {
+      order: 3;
+      flex-basis: 100%;
+    }
+  }
+}
+
+// OAF/ WFS form: "1 Query" and "2 Output" as two
+// collapsible areas; the output area sits on paper-2.
+.feature-source-section {
+  margin-top: get-spacer(3);
+  padding: 0 get-spacer(2);
+  border: var(--linie-haar) solid var(--grau-85);
+  border-radius: var(--radius-0);
+  background-color: var(--paper);
+
+  &.--output {
+    background-color: var(--paper-2);
+  }
+
+  &[open] {
+    padding-bottom: get-spacer(1);
+  }
+
+  &__header {
+    display: flex;
+    align-items: center;
+    gap: get-spacer(2);
+    padding: get-spacer(2) 0;
+    list-style: none;
+    cursor: pointer;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+
+    h6 {
+      @include ui-strong;
+
+      flex: 1;
+      margin: 0;
+    }
+
+    // Chevron: points down while open, right while collapsed.
+    &::after {
+      content: "";
+      width: 0.5rem;
+      height: 0.5rem;
+      margin-right: 0.25rem;
+      border-right: 2px solid var(--grau-meta);
+      border-bottom: 2px solid var(--grau-meta);
+      transform: rotate(-45deg);
+      transition: transform 0.15s;
+    }
+  }
+
+  &[open] > &__header {
+    margin-bottom: get-spacer(2);
+    border-bottom: var(--linie-haar) solid var(--grau-85);
+
+    &::after {
+      transform: rotate(45deg);
+    }
+  }
+
+  &__step {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: 1.25rem;
+    height: 1.25rem;
+    border-radius: 0;
+    background-color: var(--ink);
+    color: var(--on-ink);
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+  }
+
+  .accordion-item {
+    background-color: var(--paper);
+  }
+
+  &__api-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    margin-top: get-spacer(1);
+    font-size: 0.8rem;
+  }
+
+  // "1000 geladen · 1000+ passend · 5000 gesamt"
+  &__counts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 get-spacer(3);
+    margin: get-spacer(2) 0 get-spacer(1);
+    color: var(--grau-meta);
+    font-size: 0.8rem;
+
+    strong {
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+    }
+  }
+
+  &__preview {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin-bottom: get-spacer(1);
+  }
+
+  &__source-kind {
+    margin-top: get-spacer(1);
+    color: var(--grau-meta);
+    font-size: 0.8rem;
+
+    &.--error {
+      color: var(--signal-error);
+    }
+  }
+}
+
+// Hints for showing coordinates as points in the simulation results; only
+// lists what is still missing.
+.feature-source-points {
+  margin-bottom: get-spacer(3);
+  padding: get-spacer(2);
+  border-radius: var(--radius-0);
+  background-color: var(--paper);
+  font-size: 0.8rem;
+
+  p {
+    margin: get-spacer(1) 0;
+  }
+
+  &__warning {
+    display: flex;
+    align-items: baseline;
+    gap: 0.4rem;
+    color: var(--ink);
+  }
+
+  &__ready {
+    display: flex;
+    align-items: baseline;
+    gap: 0.4rem;
+    color: var(--ink);
+  }
+
+  ul {
+    margin: 0 0 get-spacer(1);
+    padding: 0;
+    list-style: none;
+  }
+
+  .btn-link {
+    padding: 0;
+    font-size: 0.8rem;
+  }
+}
+
+// Filter accordion: existing conditions as chips, a new one in one row.
+.property-query-wrapper {
+  display: flex;
+  flex-wrap: wrap;
+  gap: get-spacer(1);
+  margin-bottom: get-spacer(2);
+
+  .single-property-query {
+    display: inline-flex;
+    align-items: center;
+    gap: get-spacer(1);
+    padding: 2px get-spacer(2);
+    border-radius: var(--radius-pill);
+    background-color: var(--paper-2);
+    font-size: 0.8rem;
+
+    .code-snippet {
+      padding: 0;
+      border: 0;
+      background: none;
+      font-family: var(--font-mono);
+    }
+
+    a {
+      color: var(--grau-meta);
+    }
+  }
+}
+
+.property-query-new {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 4.5rem minmax(0, 1fr) auto;
+  gap: get-spacer(1);
+  align-items: start;
+  margin-bottom: get-spacer(2);
+
+  > .mb-3 {
+    margin-bottom: 0 !important;
+  }
+}

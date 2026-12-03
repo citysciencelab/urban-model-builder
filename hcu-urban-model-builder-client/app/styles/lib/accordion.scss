@@ -1,5 +1,6 @@
 .accordion.sidebar-accordion {
-  > .accordion-item {
+  > .accordion-item,
+  > .feature-source-section > .accordion-item {
     margin-top: get-spacer(2);
     border: var(--linie-haar) solid var(--grau-85);
     > .accordion-header {

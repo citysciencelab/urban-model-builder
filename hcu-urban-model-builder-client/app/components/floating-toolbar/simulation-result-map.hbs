@@ -1,0 +1,32 @@
+<div class="simulation-result-map" ...attributes>
+  <div
+    class="simulation-result-map__map"
+    {{did-insert this.setup}}
+    {{did-update this.draw @view}}
+    {{will-destroy this.teardown}}
+  ></div>
+  <div class="simulation-result-map__footer">
+    <ul class="simulation-result-map__legend">
+      {{#each this.legend as |item|}}
+        <li>
+          <span
+            class="simulation-result-map__swatch"
+            style={{html-safe (concat "background-color: " item.color)}}
+          ></span>
+          {{item.name}}
+        </li>
+      {{/each}}
+    </ul>
+    <span>{{t "components.simulate_modal.map_caption"}}</span>
+  </div>
+  {{#unless this.hasPoints}}
+    <p class="simulation-result-map__notice">
+      {{t "components.simulate_modal.map_no_points"}}
+    </p>
+  {{/unless}}
+  {{#if this.skippedCount}}
+    <p class="simulation-result-map__notice" role="status">
+      {{t "components.simulate_modal.map_points_skipped" count=this.skippedCount}}
+    </p>
+  {{/if}}
+</div>

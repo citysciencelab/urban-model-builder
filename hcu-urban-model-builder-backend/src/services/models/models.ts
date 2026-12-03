@@ -29,7 +29,11 @@ import {
   simulationResultsFindValidator,
   simulationResultRenameValidator,
   simulationResultAddRunValidator,
-  simulationResultRemoveValidator
+  simulationResultRemoveValidator,
+  simulationChartSettingsFindValidator,
+  simulationChartSettingsRemoveValidator,
+  simulationOutputGroupSaveValidator,
+  simulationChartSaveValidator
 } from './models.schema.js'
 
 import type { Application, HookContext } from '../../declarations.js'
@@ -139,7 +143,13 @@ export const models = (app: Application) => {
       findSimulationResults: [schemaHooks.validateData(simulationResultsFindValidator)],
       renameSimulationResult: [schemaHooks.validateData(simulationResultRenameValidator)],
       addSimulationResultRun: [schemaHooks.validateData(simulationResultAddRunValidator)],
-      deleteSimulationResult: [schemaHooks.validateData(simulationResultRemoveValidator)]
+      deleteSimulationResult: [schemaHooks.validateData(simulationResultRemoveValidator)],
+      findSimulationOutputGroups: [schemaHooks.validateData(simulationChartSettingsFindValidator)],
+      saveSimulationOutputGroup: [schemaHooks.validateData(simulationOutputGroupSaveValidator)],
+      deleteSimulationOutputGroup: [schemaHooks.validateData(simulationChartSettingsRemoveValidator)],
+      findSimulationCharts: [schemaHooks.validateData(simulationChartSettingsFindValidator)],
+      saveSimulationChart: [schemaHooks.validateData(simulationChartSaveValidator)],
+      deleteSimulationChart: [schemaHooks.validateData(simulationChartSettingsRemoveValidator)]
     },
     after: {
       all: [],

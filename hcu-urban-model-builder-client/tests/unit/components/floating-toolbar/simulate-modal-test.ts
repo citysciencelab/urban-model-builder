@@ -2,6 +2,8 @@ import { module, test } from 'qunit';
 import config from 'hcu-urban-model-builder-client/config/environment';
 import SimulateModal, {
   clampDeviationCount,
+  groupScatterPoints,
+  toPointData,
 } from 'hcu-urban-model-builder-client/components/floating-toolbar/simulate-modal';
 
 // Glimmer refuses components created outside the renderer, and rendering this
@@ -70,5 +72,61 @@ module('Unit | Component | floating-toolbar/simulate-modal', function () {
     assert.false(isFull(4));
     assert.true(isFull(5));
     assert.true(isFull(15), 'results saved under the old ceiling');
+  });
+
+  test('agent locations ({x, y} objects) are read as scatter points', function (assert) {
+    assert.deepEqual(
+      toPointData([
+        { x: 10.02, y: 53.56 },
+        { x: 9.95, y: 53.55 },
+      ]),
+      [
+        { id: '1', value: [10.02, 53.56] },
+        { id: '2', value: [9.95, 53.55] },
+      ],
+    );
+    assert.deepEqual(
+      toPointData([
+        [1, 2],
+        [3, 4],
+      ]),
+      [
+        { id: '1', value: [1, 2] },
+        { id: '2', value: [3, 4] },
+      ],
+      '[x, y] pairs',
+    );
+    assert.deepEqual(
+      toPointData({ a: [1, 2], b: { x: 3, y: 4 } }),
+      [
+        { id: 'a', value: [1, 2] },
+        { id: 'b', value: [3, 4] },
+      ],
+      'keyed points',
+    );
+    assert.deepEqual(
+      toPointData({ x: 1, y: 2 }),
+      [{ id: '1', value: [1, 2] }],
+      'a single location',
+    );
+    assert.strictEqual(toPointData([1, 2, 3]), null, 'plain numbers');
+    assert.strictEqual(toPointData([{ x: 1 }]), null, 'incomplete points');
+    assert.strictEqual(toPointData([]), null, 'no points');
+    assert.strictEqual(toPointData({ a: 1 }), null, 'keyed numbers');
+  });
+
+  test('points at the same position are grouped', function (assert) {
+    assert.deepEqual(
+      groupScatterPoints([
+        { id: '1', value: [10.0199, 53.5572] },
+        { id: '2', value: [9.9549, 53.5495] },
+        { id: '3', value: [10.0199 + 1e-13, 53.5572] },
+        { id: '4', value: null },
+      ]),
+      [
+        { ids: ['1', '3'], value: [10.0199, 53.5572] },
+        { ids: ['2'], value: [9.9549, 53.5495] },
+      ],
+    );
   });
 });

@@ -1,7 +1,7 @@
 {
   "name": "hcu-urban-model-builder-backend",
   "description": "",
-  "version": "1.0.0-16",
+  "version": "1.0.0-20",
   "homepage": "",
   "private": true,
   "keywords": [
@@ -11,7 +11,7 @@
   "contributors": [],
   "bugs": {},
   "engines": {
-    "node": ">= 20.13.1"
+    "node": ">= 20.13.1 < 26"
   },
   "type": "module",
   "feathers": {

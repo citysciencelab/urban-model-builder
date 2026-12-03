@@ -1,0 +1,20 @@
+<div class="simulate-model__range" ...attributes>
+  <label for={{this.inputId}} class="form-label simulate-model__range-label">
+    <span>{{@label}}</span>
+    <output for={{this.inputId}} class="simulate-model__range-value">
+      {{this.valueText}}
+    </output>
+  </label>
+  <input
+    type="range"
+    class="form-range"
+    id={{this.inputId}}
+    min="0"
+    max={{this.lastIndex}}
+    step="1"
+    value={{this.index}}
+    aria-valuetext={{this.valueText}}
+    disabled={{eq this.lastIndex 0}}
+    {{on "input" this.change}}
+  />
+</div>

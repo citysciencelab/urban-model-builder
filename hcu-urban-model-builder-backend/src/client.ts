@@ -128,14 +128,23 @@ export {
   NODE_TYPE_TO_PARAMETER_NAME_MAP,
   type SimulationModelData
 } from './shared/simulation-adapter/simulation-adapter.js'
-export { transformFeatures, GEOMETRY_KEY } from './shared/simulation-adapter/utils.js'
+export {
+  transformFeatures,
+  GEOMETRY_KEY,
+  COORDINATES_KEY,
+  numericFeatureValues
+} from './shared/simulation-adapter/utils.js'
 export {
   OgcApiFeaturesClient,
-  isGeometryProperty
+  isGeometryProperty,
+  type ServiceKind
 } from './shared/simulation-adapter/ogc-api-features-client.js'
 export {
   DEFAULT_OGC_ENDPOINT,
   resolveOgcEndpoint,
-  isSingleApiEndpoint
+  resolveFeatureSource,
+  isSingleApiEndpoint,
+  normalizeOgcSourceUrl,
+  customSourceEndpoint
 } from './shared/simulation-adapter/ogc-endpoints.js'
 export type { OgcEndpoint, OgcApiType } from './shared/simulation-adapter/ogc-endpoints.js'

@@ -1,0 +1,80 @@
+<div class="output-group-picker" ...attributes>
+  <div class="output-group-picker__bar">
+    {{! The selection is set per option, as in the scenario picker: a value on
+      the select itself is applied before its options exist. }}
+    <select
+      class="form-select form-select-sm"
+      aria-label={{t "components.simulate_modal.output_groups"}}
+      title={{t "components.simulate_modal.output_groups_hint"}}
+      disabled={{eq @groups.length 0}}
+      {{on "change" this.selectGroup}}
+    >
+      <option value="" selected={{not this.activeGroup}}>
+        {{if
+          @groups.length
+          (t "components.simulate_modal.apply_output_group")
+          (t "components.simulate_modal.no_output_groups")
+        }}
+      </option>
+      {{#each @groups key="id" as |group|}}
+        <option value={{group.id}} selected={{eq group.id this.activeGroup.id}}>
+          {{t
+            "components.simulate_modal.output_group_option"
+            name=group.name
+            available=(this.matchCount group)
+            total=group.variables.length
+          }}
+        </option>
+      {{/each}}
+    </select>
+    {{#if @canSave}}
+      {{#if this.activeGroup}}
+        <button
+          type="button"
+          class="output-group-picker__icon-button"
+          title={{t "components.simulate_modal.delete_output_group" name=this.activeGroup.name}}
+          aria-label={{t "components.simulate_modal.delete_output_group" name=this.activeGroup.name}}
+          {{on "click" this.deleteActive}}
+        >
+          <FaIcon @icon="trash" @prefix="fas" @size="xs" />
+        </button>
+      {{/if}}
+      <button
+        type="button"
+        class="output-group-picker__icon-button {{if this.isNaming 'active'}}"
+        title={{t "components.simulate_modal.save_output_group"}}
+        aria-label={{t "components.simulate_modal.save_output_group"}}
+        aria-expanded={{if this.isNaming "true" "false"}}
+        disabled={{eq @selected.length 0}}
+        {{on "click" this.toggleNaming}}
+      >
+        <FaIcon @icon="save" @prefix="fas" @size="xs" />
+      </button>
+    {{/if}}
+  </div>
+  {{#if this.isNaming}}
+    <form class="output-group-picker__form" {{on "submit" this.save}}>
+      <input
+        type="text"
+        class="form-control form-control-sm"
+        value={{this.name}}
+        maxlength="255"
+        placeholder={{t "components.simulate_modal.output_group_name"}}
+        aria-label={{t "components.simulate_modal.output_group_name"}}
+        {{did-insert this.focusElement}}
+        {{on "input" this.updateName}}
+        {{on "keydown" this.handleKeydown}}
+      />
+      <button
+        type="submit"
+        class="btn btn-sm btn-primary"
+        disabled={{or (not this.trimmedName) this.isBusy}}
+      >
+        {{t "actions.save"}}
+      </button>
+    </form>
+    <small class="output-group-picker__hint">
+      {{t "components.simulate_modal.output_group_save_hint" count=@selected.length}}
+    </small>
+  {{/if}}
+</div>

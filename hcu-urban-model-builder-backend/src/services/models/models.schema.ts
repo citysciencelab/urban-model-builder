@@ -205,3 +205,90 @@ export const simulationResultRemoveSchema = Type.Object({
 })
 export type SimulationResultRemove = Static<typeof simulationResultRemoveSchema>
 export const simulationResultRemoveValidator = getValidator(simulationResultRemoveSchema, dataValidator)
+
+// Output variables are referenced by their chart series name (the node name,
+// or "<node> - <key>" for sub-series), as the chart editor lists them.
+const simulationOutputVariableNameSchema = Type.String({ minLength: 1, maxLength: 1024 })
+
+// Lists the output groups or saved charts of a model version.
+export const simulationChartSettingsFindSchema = Type.Object({
+  modelsVersionsId: Type.String({ format: 'uuid' })
+})
+export type SimulationChartSettingsFind = Static<typeof simulationChartSettingsFindSchema>
+export const simulationChartSettingsFindValidator = getValidator(
+  simulationChartSettingsFindSchema,
+  dataValidator
+)
+
+export const simulationChartSettingsRemoveSchema = Type.Object({
+  id: Type.String({ format: 'uuid' })
+})
+export type SimulationChartSettingsRemove = Static<typeof simulationChartSettingsRemoveSchema>
+export const simulationChartSettingsRemoveValidator = getValidator(
+  simulationChartSettingsRemoveSchema,
+  dataValidator
+)
+
+// Creates an output group, or updates the one with `id`.
+export const simulationOutputGroupSaveSchema = Type.Object(
+  {
+    modelsVersionsId: Type.String({ format: 'uuid' }),
+    id: Type.Optional(Type.String({ format: 'uuid' })),
+    name: Type.String({ minLength: 1, maxLength: 255 }),
+    variables: Type.Array(simulationOutputVariableNameSchema, { minItems: 1, maxItems: 2000 })
+  },
+  { additionalProperties: false }
+)
+export type SimulationOutputGroupSave = Static<typeof simulationOutputGroupSaveSchema>
+export const simulationOutputGroupSaveValidator = getValidator(simulationOutputGroupSaveSchema, dataValidator)
+
+// One result's share of a saved chart. `resultId` null stands for whichever
+// result the chart is shown for; otherwise it is a fixed stored result of the
+// same model version, drawn for comparison.
+export const simulationChartEntrySchema = Type.Object(
+  {
+    resultId: Type.Union([Type.String({ format: 'uuid' }), Type.Null()]),
+    // The result's name when the chart was saved, shown if it is gone.
+    resultName: Type.Optional(Type.String({ maxLength: 255 })),
+    // "median", "tunnel" or "run-<index>".
+    sourceIds: Type.Array(Type.String({ minLength: 1, maxLength: 32 }), { maxItems: 128 }),
+    variables: Type.Array(
+      Type.Object(
+        {
+          name: simulationOutputVariableNameSchema,
+          color: Type.Optional(Type.String({ maxLength: 32 }))
+        },
+        { additionalProperties: false }
+      ),
+      { minItems: 1, maxItems: 2000 }
+    )
+  },
+  { additionalProperties: false }
+)
+
+export const simulationChartConfigSchema = Type.Object(
+  {
+    chartMode: Type.Union([Type.Literal('line'), Type.Literal('bar')]),
+    tightYAxis: Type.Optional(Type.Boolean()),
+    // Set for a pie chart of every drawn line at one time step.
+    pie: Type.Optional(
+      Type.Object({ timeIndex: Type.Integer({ minimum: 0 }) }, { additionalProperties: false })
+    ),
+    entries: Type.Array(simulationChartEntrySchema, { minItems: 1, maxItems: 100 })
+  },
+  { additionalProperties: false }
+)
+export type SimulationChartConfig = Static<typeof simulationChartConfigSchema>
+
+// Creates a saved chart, or updates the one with `id`.
+export const simulationChartSaveSchema = Type.Object(
+  {
+    modelsVersionsId: Type.String({ format: 'uuid' }),
+    id: Type.Optional(Type.String({ format: 'uuid' })),
+    name: Type.String({ minLength: 1, maxLength: 255 }),
+    config: simulationChartConfigSchema
+  },
+  { additionalProperties: false }
+)
+export type SimulationChartSave = Static<typeof simulationChartSaveSchema>
+export const simulationChartSaveValidator = getValidator(simulationChartSaveSchema, dataValidator)

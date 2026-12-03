@@ -105,6 +105,304 @@ $ghost-node-opacity: 0.66;
   max-width: $max-node-width;
 }
 
+// Resizable like folders: React Flow's inline width/height (set once the node
+// has been resized) override these defaults.
+.react-flow__node-ogc-api-features {
+  width: 324px;
+
+  .react-flow__node-base__content {
+    max-width: none;
+  }
+
+  .react-flow__node-base__header,
+  .react-flow__node-base__footer {
+    flex-shrink: 0;
+  }
+}
+
+$feature-preview-height: 240px;
+$feature-preview-min-height: 120px;
+
+@keyframes feature-preview-flash {
+  from {
+    background-color: var(--select-fill);
+  }
+}
+
+.feature-preview {
+  // Fills whatever height the (resized) node leaves below the header.
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  width: 100%;
+  min-height: 0;
+  border-top: var(--linie-haar) solid var(--paper-2);
+  font-size: 0.75rem;
+  line-height: 1.35;
+  text-align: left;
+
+  &__toolbar,
+  &__status {
+    flex-shrink: 0;
+  }
+
+  &__toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: get-spacer(2);
+    padding: get-spacer(2);
+  }
+
+  &__toggle {
+    display: inline-flex;
+    padding: 2px;
+    border-radius: var(--radius-pill);
+    background-color: var(--paper-2);
+  }
+
+  &__toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 10px 3px 8px;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: transparent;
+    color: var(--grau-text);
+    font-weight: $font-weight-semibold;
+    line-height: 1.2;
+    cursor: pointer;
+    transition: background-color 0.15s, color 0.15s, box-shadow 0.15s;
+
+    svg {
+      width: 14px;
+      height: 14px;
+    }
+
+    &:hover {
+      color: var(--ink);
+    }
+
+    &[aria-pressed="true"] {
+      background-color: var(--paper);
+      color: var(--ink);
+      box-shadow: none;
+    }
+
+    &:focus-visible {
+      outline: var(--linie-fokus) solid var(--ink);
+      outline-offset: 1px;
+    }
+  }
+
+  &__count {
+    color: var(--grau-meta);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  &__status {
+    padding: get-spacer(1) get-spacer(2) get-spacer(2);
+    color: var(--grau-meta);
+
+    &.--error {
+      color: var(--signal-error);
+    }
+  }
+
+  &__map,
+  &__panel {
+    // Default height while the node is auto-sized; grows/shrinks with a resized node.
+    flex: 1 1 $feature-preview-height;
+    min-height: $feature-preview-min-height;
+    margin: 0 get-spacer(2) get-spacer(2);
+    border: var(--linie-haar) solid var(--grau-85);
+    border-radius: var(--radius-0);
+    overflow: hidden;
+  }
+
+  &__map {
+    // Contain Leaflet's high pane/control z-indexes inside the node.
+    position: relative;
+    z-index: 0;
+    isolation: isolate;
+  }
+
+  &__panel {
+    display: flex;
+    flex-direction: column;
+  }
+
+  &__filter {
+    padding: get-spacer(1);
+    border-bottom: var(--linie-haar) solid var(--grau-85);
+    background-color: var(--paper-2);
+
+    input {
+      width: 100%;
+      padding: 3px 8px;
+      border: var(--linie-haar) solid var(--grau-85);
+      border-radius: var(--radius-0);
+      background-color: var(--paper);
+      font-size: inherit;
+
+      &:focus {
+        border-color: var(--ink);
+        outline: none;
+        box-shadow: none;
+      }
+    }
+  }
+
+  &__list {
+    // Offset parent for the items, so offsetTop can drive scrollTop.
+    position: relative;
+    flex: 1;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  &__item {
+    border-bottom: var(--linie-haar) solid var(--paper-2);
+
+    > summary {
+      display: grid;
+      grid-template-columns: auto auto minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 8px;
+      list-style: none;
+      cursor: pointer;
+
+      &::-webkit-details-marker {
+        display: none;
+      }
+
+      &::before {
+        content: "›";
+        width: 8px;
+        color: var(--grau-55);
+        font-size: 1rem;
+        line-height: 1;
+        transition: transform 0.15s;
+      }
+
+      &:hover {
+        background-color: var(--paper-2);
+      }
+    }
+
+    &[open] > summary {
+      // Keep the feature title visible while scrolling through its properties.
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      background-color: var(--paper-2);
+
+      &::before {
+        transform: rotate(90deg);
+      }
+    }
+
+    // Feature picked on the map.
+    &.--selected {
+      box-shadow: inset 3px 0 0 var(--ink);
+      background-color: var(--select-fill);
+      animation: feature-preview-flash 1.2s ease-out;
+
+      > summary {
+        // Opaque, since the open summary is sticky over scrolled content.
+        background-color: var(--paper-2);
+      }
+    }
+  }
+
+  &__index {
+    min-width: 1.75em;
+    color: var(--grau-55);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+
+  &__label {
+    overflow: hidden;
+    font-weight: $font-weight-semibold;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__meta {
+    padding: 1px 6px;
+    border-radius: var(--radius-pill);
+    background-color: var(--paper-2);
+    color: var(--grau-text);
+    font-size: 0.625rem;
+    white-space: nowrap;
+  }
+
+  &__props {
+    margin: 0;
+    padding: get-spacer(1) get-spacer(2) get-spacer(2);
+
+    > div {
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+      gap: get-spacer(2);
+      padding: 2px 6px;
+      border-radius: var(--radius-0);
+
+      &:nth-child(odd) {
+        background-color: var(--paper-2);
+      }
+
+      &.--geometry {
+        margin-top: get-spacer(1);
+        border-top: var(--linie-haar) dashed var(--grau-85);
+        border-radius: 0;
+        background-color: transparent;
+      }
+    }
+
+    dt {
+      overflow: hidden;
+      color: var(--grau-meta);
+      font-weight: normal;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    dd {
+      display: -webkit-box;
+      margin: 0;
+      overflow: hidden;
+      overflow-wrap: anywhere;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 4;
+
+      &.--empty {
+        color: var(--grau-55);
+      }
+    }
+  }
+
+  &__more {
+    display: block;
+    width: 100%;
+    padding: get-spacer(2);
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    font-weight: $font-weight-semibold;
+    cursor: pointer;
+
+    &:hover {
+      background-color: var(--paper-2);
+      text-decoration: underline;
+    }
+  }
+}
+
 .react-flow__node-ghost__content {
   border-style: dashed;
   opacity: $ghost-node-opacity;

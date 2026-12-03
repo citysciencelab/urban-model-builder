@@ -1,0 +1,5 @@
+{{! A "?" icon that explains the field next to it on hover or keyboard focus. }}
+<button type="button" class="info-hint" aria-label={{@text}} ...attributes>
+  <FaIcon @icon="circle-question" />
+  <BsTooltip @title={{@text}} @placement={{or @placement "top"}} />
+</button>

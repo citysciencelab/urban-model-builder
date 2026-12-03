@@ -9,6 +9,7 @@ import type Node from 'hcu-urban-model-builder-client/models/node';
 import {
   EdgeType,
   NodeType,
+  Roles,
   SimulationAdapter,
 } from 'hcu-urban-model-builder-backend';
 import * as echarts from 'echarts';
@@ -32,6 +33,34 @@ import type {
   ChartEditorResult,
   ChartEditorSource,
 } from 'hcu-urban-model-builder-client/components/chart-editor-sidebar';
+import {
+  agentGroup,
+  agentKey,
+  buildScatterView,
+  groupScatterPoints,
+  toPointData,
+  withAgentIdentity,
+  type AgentGroup,
+  type ScatterDataset,
+  type ScatterPoint,
+} from 'hcu-urban-model-builder-client/utils/scatter-points';
+import { agentNamesOf } from 'hcu-urban-model-builder-client/utils/agent-names';
+import {
+  hasGeographicPoints,
+  scatterGeoJson,
+} from 'hcu-urban-model-builder-client/utils/scatter-geojson';
+import { formatTimeStep } from 'hcu-urban-model-builder-client/utils/time-step';
+import type { SimulationResultMapApi } from 'hcu-urban-model-builder-client/components/floating-toolbar/simulation-result-map';
+import type { OutputGroup } from 'hcu-urban-model-builder-client/components/output-group-picker';
+import {
+  buildChartEditorOption,
+  buildPieOption,
+  pieLinesFromOption,
+  pieSlicesAt,
+  pieStepCount,
+  type ChartEntry,
+  type PieLine,
+} from 'hcu-urban-model-builder-client/utils/chart-editor-option';
 
 export interface FloatingToolbarSimulateModalSignature {
   // The arguments accepted by the component
@@ -56,6 +85,11 @@ enum ChartMode {
   Bar = 'bar',
 }
 
+enum ScatterView {
+  Chart = 'chart',
+  Map = 'map',
+}
+
 type SimulationResult = Awaited<
   ReturnType<SimulationAdapter<any>['getResults']>
 >;
@@ -66,6 +100,14 @@ type TimeSeriesDataset = Awaited<
 type ScatterPlotDataset = Awaited<
   ReturnType<FloatingToolbarSimulateModalComponent['getScatterPlotDataset']>
 >;
+
+// Point helpers moved to utils/scatter-points; re-exported for existing imports.
+export {
+  groupScatterPoints,
+  toPointData,
+  type GroupedScatterPoint,
+  type ScatterPoint,
+} from 'hcu-urban-model-builder-client/utils/scatter-points';
 
 type ChartSeries = {
   type: 'line';
@@ -108,7 +150,7 @@ export function clampDeviationCount(value: unknown): number {
 // without an explicit color are auto-assigned from this list in order, so we
 // replicate it to fill in real colors for the stored-results color picker
 // instead of guessing/hardcoding a single fallback color.
-const DEFAULT_CHART_COLOR_PALETTE = [
+export const DEFAULT_CHART_COLOR_PALETTE = [
   '#5470c6',
   '#91cc75',
   '#fac858',
@@ -128,16 +170,6 @@ const CHART_EDITOR_RESULTS_PAGE_SIZE = 100;
 
 // A stored result as the chart editor lists it before its data is loaded.
 type ChartEditorResultSummary = { id: string; name: string; runCount: number };
-
-// Dash patterns telling a variable's individual runs apart in the chart
-// editor when they're drawn alongside its median or each other.
-const CHART_EDITOR_RUN_DASHES = [
-  [6, 3],
-  [2, 3],
-  [10, 3, 2, 3],
-  [4, 6],
-  [1, 2],
-];
 
 type EmberBasicDropdownAPI = { actions: { close: () => void } };
 
@@ -170,6 +202,83 @@ type StoredChartCard = {
   dataset: TimeSeriesDataset;
 };
 
+// A chart saved from the chart editor (see simulationChartConfigSchema in the
+// backend). Entries with `resultId` null draw whichever result the chart is
+// shown for; the others a fixed stored result, for comparison.
+type SavedChartConfig = {
+  chartMode: 'line' | 'bar';
+  tightYAxis?: boolean;
+  pie?: { timeIndex: number };
+  entries: {
+    resultId: string | null;
+    resultName?: string;
+    sourceIds: string[];
+    variables: { name: string; color?: string }[];
+  }[];
+};
+
+type SavedChart = {
+  id: string;
+  name: string;
+  config: SavedChartConfig;
+};
+
+// A pie chart of every drawn line at one time step.
+type PieState = { timeIndex: number; times: number[]; lines: PieLine[] };
+
+// Clicks on the zoomed chart right after a pointerdown closed the pie
+// popover only close it; they don't open the next one.
+const PIE_CLOSE_CLICK_GRACE_MS = 600;
+
+const byName = <T extends { name: string }>(items: T[]) =>
+  [...items].sort((a, b) => a.name.localeCompare(b.name));
+
+// The models service methods for output groups, saved charts and the stored
+// results they compare.
+type ChartSettingsService = {
+  findSimulationOutputGroups(query: {
+    modelsVersionsId: string;
+  }): Promise<OutputGroup[]>;
+  saveSimulationOutputGroup(data: {
+    modelsVersionsId: string;
+    id?: string;
+    name: string;
+    variables: string[];
+  }): Promise<OutputGroup>;
+  deleteSimulationOutputGroup(data: { id: string }): Promise<unknown>;
+  findSimulationCharts(query: {
+    modelsVersionsId: string;
+  }): Promise<SavedChart[]>;
+  saveSimulationChart(data: {
+    modelsVersionsId: string;
+    id?: string;
+    name: string;
+    config: SavedChartConfig;
+  }): Promise<SavedChart>;
+  deleteSimulationChart(data: { id: string }): Promise<unknown>;
+  findSimulationResults(query: {
+    modelsVersionsId: string;
+    id: string;
+    $limit: number;
+  }): Promise<{ data: StoredSimulationResult[] }>;
+};
+
+// The part of echarts' internal model that knows the colors it drew with.
+type EchartsInternals = {
+  getModel(): {
+    getSeriesByIndex(index: number):
+      | {
+          getData(): {
+            getVisual(key: 'style'): { fill?: unknown; stroke?: unknown };
+          };
+        }
+      | undefined;
+  };
+};
+
+const isSameName = (a: string, b: string) =>
+  a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
+
 export default class FloatingToolbarSimulateModalComponent extends Component<FloatingToolbarSimulateModalSignature> {
   readonly DEBOUNCE_MS = 250;
 
@@ -191,6 +300,18 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
   @tracked activeTab: TabName = TabName.TimeSeries;
   @tracked tabNames = Object.values(TabName);
   @tracked chartMode: ChartMode = ChartMode.Line;
+  // The scatter tab draws its points either as an echarts chart or on a map.
+  @tracked scatterView: ScatterView = ScatterView.Chart;
+  // Time step the live scatter chart/map currently shows.
+  @tracked scatterStepIndex = 0;
+  // Time step the stored scatter chart/map shows; starts at the last step.
+  @tracked storedScatterStepIndex = 0;
+  // Agents highlighted in the scatter chart/map (keys from agentKey), in the
+  // order they were picked, which also assigns their colours. Kept across
+  // runs and results so an agent stays tracked while comparing them.
+  @tracked trackedAgents: string[] = [];
+  @tracked showOnlyTrackedAgents = false;
+  @tracked showAgentTrails = true;
   @tracked showScatterPlotTab = false;
   @tracked showStoredScatterPlotTab = false;
 
@@ -247,6 +368,8 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
   @tracked isResultsListCollapsed = false;
   @tracked selectedStoredResult: StoredSimulationResult | null = null;
   @tracked storedChartContainer?: HTMLElement;
+  // Counts stored scatter renders; see renderStoredResult.
+  private storedRenderId = 0;
   @tracked storedChart?: echarts.ECharts;
   @tracked storedCurrentDataset: TimeSeriesDataset | ScatterPlotDataset | null =
     null;
@@ -257,7 +380,10 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
     const query = this.storedChartSearch.trim().toLocaleLowerCase();
     const cards = this.storedChartCards.map((card) =>
       card.id === 'all'
-        ? { ...card, title: `${card.title} (Simulation ${this.activeStoredRun + 1})` }
+        ? {
+            ...card,
+            title: `${card.title} (Simulation ${this.activeStoredRun + 1})`,
+          }
         : card,
     );
     return query
@@ -281,7 +407,9 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
       .filter((id) => baseline[id] !== scenario[id])
       .map((id) => ({
         id,
-        name: this.storedParameterInputs.find((input) => input.nodeId === id)?.name ?? id,
+        name:
+          this.storedParameterInputs.find((input) => input.nodeId === id)
+            ?.name ?? id,
         before: baseline[id] ?? '—',
         after: scenario[id] ?? '—',
       }));
@@ -302,8 +430,12 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
       name: series.name,
       value: series.data[series.data.length - 1] ?? 0,
       enabled: this.enabledOverviewOutputs.includes(series.name),
-      color: this.overviewOutputColors[series.name] ?? series.color ??
-        DEFAULT_CHART_COLOR_PALETTE[index % DEFAULT_CHART_COLOR_PALETTE.length]!,
+      color:
+        this.overviewOutputColors[series.name] ??
+        series.color ??
+        DEFAULT_CHART_COLOR_PALETTE[
+          index % DEFAULT_CHART_COLOR_PALETTE.length
+        ]!,
     }));
     return this.overviewOutputSort === 'value'
       ? options.sort((a, b) => b.value - a.value)
@@ -330,7 +462,9 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
     event.preventDefault();
     this.enabledOverviewOutputs = this.enabledOverviewOutputs.includes(name)
       ? [name]
-      : this.overviewOutputOptions.filter((output) => output.name !== name).map((output) => output.name);
+      : this.overviewOutputOptions
+          .filter((output) => output.name !== name)
+          .map((output) => output.name);
     this.renderStoredChartCards();
   }
 
@@ -381,6 +515,199 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
   // also follows the sidebar opening/closing (including its transition).
   private zoomedChartResizeObserver?: ResizeObserver;
 
+  // Output groups and saved charts of this model version, loaded once the
+  // results or the chart editor are first opened.
+  @tracked outputGroups: OutputGroup[] = [];
+  @tracked savedCharts: SavedChart[] = [];
+  private chartSettingsLoad?: Promise<void>;
+  // The results dialog shows either each output's own charts or the saved ones.
+  @tracked storedChartView: 'standard' | 'saved' = 'standard';
+  private savedCardCharts = new Map<string, echarts.ECharts>();
+  // Name and runs of stored results that saved charts compare against.
+  private resultRunsCache = new Map<
+    string,
+    Promise<{ name: string; runs: TimeSeriesDataset[] } | null>
+  >();
+  // The saved chart the zoom shows, if it was opened from one.
+  @tracked zoomedSavedChartId: string | null = null;
+  @tracked chartEditorChartName = '';
+  @tracked isSavingChart = false;
+  @tracked chartSaveMessage: string | null = null;
+  // Chart type and y-axis range from before a saved chart applied its own.
+  private displayBeforeSavedChart?: {
+    chartMode: ChartMode;
+    tightYAxis: boolean;
+  };
+  // The pie chart the zoom shows instead of the time series, if any.
+  @tracked zoomedPie: PieState | null = null;
+  // The small pie chart next to where the zoomed chart was clicked.
+  @tracked piePopover: (PieState & { x: number; y: number }) | null = null;
+  private suppressZoomClickUntil = 0;
+
+  private get chartSettingsService() {
+    return this.feathers.app.service(
+      'models',
+    ) as unknown as ChartSettingsService;
+  }
+
+  get canSaveChartSettings() {
+    return (this.args.model.role ?? -1) >= Roles.collaborator;
+  }
+
+  get savedChartCards() {
+    const query = this.storedChartSearch.trim().toLocaleLowerCase();
+    return query
+      ? this.savedCharts.filter((chart) =>
+          chart.name.toLocaleLowerCase().includes(query),
+        )
+      : this.savedCharts;
+  }
+
+  // Output names of the overview chart, for applying a group to it.
+  get overviewOutputNames() {
+    return (this.storedBatchDatasets[this.activeStoredRun]?.series ?? []).map(
+      (series) => series.name,
+    );
+  }
+
+  @action selectStoredChartView(view: 'standard' | 'saved') {
+    this.storedChartView = view;
+    if (view === 'saved') void this.loadChartSettings();
+  }
+
+  private loadChartSettings() {
+    this.chartSettingsLoad ??= (async () => {
+      try {
+        const service = this.chartSettingsService;
+        const query = { modelsVersionsId: this.args.model.id! };
+        const [groups, charts] = await Promise.all([
+          service.findSimulationOutputGroups(query),
+          service.findSimulationCharts(query),
+        ]);
+        if (this.isDestroying || this.isDestroyed) return;
+        this.outputGroups = byName(groups.map(this.toOutputGroup));
+        this.savedCharts = byName(charts.map(this.toSavedChart));
+      } catch (error) {
+        console.error('Failed to load output groups and saved charts', error);
+        // Try again the next time they are needed.
+        this.chartSettingsLoad = undefined;
+      }
+    })();
+    return this.chartSettingsLoad;
+  }
+
+  private toOutputGroup = (group: OutputGroup): OutputGroup => ({
+    id: group.id,
+    name: group.name,
+    variables: group.variables,
+  });
+
+  private toSavedChart = (chart: SavedChart): SavedChart => ({
+    id: chart.id,
+    name: chart.name,
+    config: chart.config,
+  });
+
+  // Saving under an existing group's name replaces that group.
+  @action async saveOutputGroup(name: string, variables: string[]) {
+    const existing = this.outputGroups.find((group) =>
+      isSameName(group.name, name),
+    );
+    if (
+      existing &&
+      !confirm(
+        this.intl.t(
+          'components.simulate_modal.confirm_overwrite_output_group',
+          {
+            name: existing.name,
+          },
+        ),
+      )
+    ) {
+      return false;
+    }
+    try {
+      const saved = await this.chartSettingsService.saveSimulationOutputGroup({
+        modelsVersionsId: this.args.model.id!,
+        ...(existing ? { id: existing.id } : {}),
+        name,
+        variables,
+      });
+      this.outputGroups = byName([
+        ...this.outputGroups.filter((group) => group.id !== saved.id),
+        this.toOutputGroup(saved),
+      ]);
+      return true;
+    } catch (error) {
+      console.error('Failed to save the output group', error);
+      alert(this.intl.t('components.simulate_modal.output_group_save_failed'));
+      return false;
+    }
+  }
+
+  @action async deleteOutputGroup(group: OutputGroup) {
+    if (
+      !confirm(
+        this.intl.t('components.simulate_modal.confirm_delete_output_group', {
+          name: group.name,
+        }),
+      )
+    ) {
+      return;
+    }
+    await this.chartSettingsService.deleteSimulationOutputGroup({
+      id: group.id,
+    });
+    this.outputGroups = this.outputGroups.filter(
+      (candidate) => candidate.id !== group.id,
+    );
+  }
+
+  // Selects exactly the group's variables the result offers.
+  @action applyChartEditorGroup(resultId: string, group: OutputGroup) {
+    const result = this.chartEditorResults.find(
+      (candidate) => candidate.id === resultId,
+    );
+    if (!result) return;
+    const names = new Set(group.variables);
+    // Free the colors of removed variables first, so added ones can use them.
+    for (const variable of result.variables) {
+      if (variable.selected && !names.has(variable.name)) {
+        this.chartEditorColors.delete(
+          this.chartEditorColorKey(resultId, variable.name),
+        );
+      }
+    }
+    const firstRun = this.chartEditorRuns.get(resultId)?.[0];
+    for (const variable of result.variables) {
+      if (!variable.selected && names.has(variable.name)) {
+        this.assignChartEditorColor(
+          resultId,
+          variable.name,
+          firstRun?.series.find((series) => series.name === variable.name)
+            ?.color,
+        );
+      }
+    }
+    this.updateChartEditorResult(resultId, {
+      variables: result.variables.map((variable) => ({
+        ...variable,
+        selected: names.has(variable.name),
+      })),
+    });
+    this.chartEditorHasChanges = true;
+    this.chartSaveMessage = null;
+    void this.renderZoomedChart();
+  }
+
+  @action applyOverviewGroup(group: OutputGroup) {
+    const available = new Set(this.overviewOutputNames);
+    this.enabledOverviewOutputs = group.variables.filter((name) =>
+      available.has(name),
+    );
+    this.renderStoredChartCards();
+  }
+
   // The editor entry the zoomed chart was opened from.
   get chartEditorOriginId() {
     if (this.zoomedChartContext === 'live') return LIVE_CHART_EDITOR_RESULT_ID;
@@ -390,9 +717,15 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
   }
 
   get zoomedChartTitle() {
-    return this.filteredStoredChartCards.find(
-      (card) => card.id === this.zoomedStoredCardId,
-    )?.title ?? this.intl.t('components.simulate_modal.title');
+    const saved = this.savedCharts.find(
+      (chart) => chart.id === this.zoomedSavedChartId,
+    );
+    if (saved) return saved.name;
+    return (
+      this.filteredStoredChartCards.find(
+        (card) => card.id === this.zoomedStoredCardId,
+      )?.title ?? this.intl.t('components.simulate_modal.title')
+    );
   }
 
   @action async openStoredCardZoom(cardId: string) {
@@ -442,6 +775,7 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
         : result,
     );
     this.chartEditorHasChanges = true;
+    this.chartSaveMessage = null;
     void this.renderZoomedChart();
   }
 
@@ -460,10 +794,14 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
         : result,
     );
     this.chartEditorHasChanges = true;
+    this.chartSaveMessage = null;
     void this.renderZoomedChart();
   }
 
-  @action async handleStoredCardZoomKeydown(cardId: string, event: KeyboardEvent) {
+  @action async handleStoredCardZoomKeydown(
+    cardId: string,
+    event: KeyboardEvent,
+  ) {
     if (event.key !== 'Enter' && event.key !== ' ') return;
     event.preventDefault();
     await this.openStoredCardZoom(cardId);
@@ -686,6 +1024,144 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
     return this.chartMode === chartMode;
   }
 
+  @action isScatterViewActive(view: ScatterView) {
+    return this.scatterView === view;
+  }
+
+  @action switchScatterView(view: ScatterView) {
+    this.scatterView = view;
+  }
+
+  get isScatterMapShown() {
+    return (
+      this.activeTab === TabName.ScatterPlot &&
+      this.scatterView === ScatterView.Map
+    );
+  }
+
+  // The live result's current time step with tracked agents, for the map.
+  get liveScatterView() {
+    if (this.activeTab !== TabName.ScatterPlot) return null;
+    const dataset = this.currentDataset as ScatterPlotDataset | null;
+    return dataset ? this.scatterViewOf(dataset, this.scatterStepIndex) : null;
+  }
+
+  // Agents of the shown scatter result that can be tracked.
+  get liveAgentGroups() {
+    if (this.activeTab !== TabName.ScatterPlot) return [];
+    return (
+      (this.currentDataset as ScatterPlotDataset | null)?.agentGroups ?? []
+    );
+  }
+
+  get storedAgentGroups() {
+    if (this.activeTab !== TabName.ScatterPlot) return [];
+    return (
+      (this.storedCurrentDataset as ScatterPlotDataset | null)?.agentGroups ??
+      []
+    );
+  }
+
+  private scatterViewOf(dataset: ScatterPlotDataset, index: number) {
+    return buildScatterView(
+      dataset.series,
+      index,
+      this.trackedAgents,
+      dataset.agentGroups ?? [],
+      { onlyTracked: this.showOnlyTrackedAgents, trails: this.showAgentTrails },
+    );
+  }
+
+  @action
+  async toggleTrackedAgent(key: string) {
+    this.trackedAgents = this.trackedAgents.includes(key)
+      ? this.trackedAgents.filter((tracked) => tracked !== key)
+      : [...this.trackedAgents, key];
+    await this.redrawScatterCharts();
+  }
+
+  @action
+  async clearTrackedAgents() {
+    this.trackedAgents = [];
+    await this.redrawScatterCharts();
+  }
+
+  @action
+  async toggleOnlyTrackedAgents() {
+    this.showOnlyTrackedAgents = !this.showOnlyTrackedAgents;
+    await this.redrawScatterCharts();
+  }
+
+  @action
+  async toggleAgentTrails() {
+    this.showAgentTrails = !this.showAgentTrails;
+    await this.redrawScatterCharts();
+  }
+
+  // The map follows the tracking state by itself; echarts charts are redrawn.
+  private async redrawScatterCharts() {
+    if (this.activeTab !== TabName.ScatterPlot) return;
+    if (this.resultsOpen && this.storedCurrentDataset) {
+      this.seekStoredStep(this.storedScatterStepIndex);
+    }
+    if (this.currentDataset) await this.updateDatasetFromAnimationCursor();
+    if (this.isChartZoomOpen && !this.zoomedStoredCardId) {
+      await this.renderZoomedChart();
+    }
+  }
+
+  // Time step the live result's chart/map currently shows.
+  get liveStepIndex() {
+    return this.currentDataset
+      ? this.getDatasetIndex(this.currentDataset.times)
+      : 0;
+  }
+
+  // Moves the live result to one time step; a running animation continues
+  // from there.
+  @action
+  async seekLiveStep(index: number) {
+    if (!this.currentDataset) return;
+    const lastIndex = this.currentDataset.times.length - 1;
+    this.animationCursor = lastIndex > 0 ? (index / lastIndex) * 100 : 100;
+    await this.updateDatasetFromAnimationCursor();
+  }
+
+  // The stored result's selected time step with tracked agents, for the map.
+  get storedScatterView() {
+    if (this.activeTab !== TabName.ScatterPlot) return null;
+    const dataset = this.storedCurrentDataset as ScatterPlotDataset | null;
+    return dataset
+      ? this.scatterViewOf(dataset, this.storedScatterStepIndex)
+      : null;
+  }
+
+  // Moves the stored scatter chart/map to one time step.
+  @action
+  seekStoredStep(index: number) {
+    const dataset = this.storedCurrentDataset;
+    if (!dataset || this.activeTab !== TabName.ScatterPlot) return;
+    this.storedScatterStepIndex = index;
+    this.storedChart?.setOption(
+      this.getScatterPlotChartOptionByIndex(index, dataset),
+      { replaceMerge: ['series'] },
+    );
+  }
+
+  // Step a chart of `dataset` draws: scatter charts show their selected
+  // step, time series show the whole run.
+  private chartStepIndex(
+    dataset: TimeSeriesDataset | ScatterPlotDataset,
+    context: 'live' | 'stored',
+  ) {
+    if (this.activeTab !== TabName.ScatterPlot) {
+      return dataset.times.length - 1;
+    }
+    return context === 'live'
+      ? this.scatterStepIndex
+      : this.storedScatterStepIndex;
+  }
+
   @action isLiveTabVisible(tabName: TabName) {
     return tabName !== TabName.ScatterPlot || this.showScatterPlotTab;
   }
@@ -695,13 +1171,17 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
   }
 
   // Scatter plots only make sense for output nodes that carry agent
-  // location/state data (Population nodes) - hide the tab entirely rather
-  // than showing an empty chart for results without any.
+  // location/state data (Population nodes) or a list of [x, y] points (e.g.
+  // OGC coordinates) - hide the tab entirely rather than showing an empty
+  // chart for results without any.
   private async isScatterPlotAvailable(
     result: SimulationResult | null | undefined,
   ): Promise<boolean> {
     if (!result) return false;
-    for (const nodeId of Object.keys(result.nodes)) {
+    for (const [nodeId, value] of Object.entries(result.nodes)) {
+      if (toPointData(value.series[0])) {
+        return true;
+      }
       const node = await this.store.findRecord<Node>('node', nodeId);
       if (node.type === NodeType.Population) {
         return true;
@@ -713,13 +1193,21 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
   @action
   async switchTab(tabName: TabName) {
     if (this.resultsOpen && this.selectedStoredResult) {
+      if (tabName === this.activeTab) return;
       this.activeTab = tabName;
+      // The other tab's dataset must not reach this tab's map or slider, and
+      // a scatter render still in flight must not draw any more.
+      this.storedCurrentDataset = null;
+      this.storedRenderId++;
+      this.isGeneratingStoredChart = false;
       if (tabName === TabName.TimeSeries) {
         this.disposeStoredCharts();
         await this.prepareStoredChartCards();
-      } else {
+      } else if (this.storedChartContainer) {
         await this.renderStoredResult();
       }
+      // Otherwise the scatter chart element is about to be inserted, and
+      // didInsertStoredChart renders it.
     } else {
       await this.showLiveTab(tabName);
     }
@@ -746,7 +1234,7 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
     // draws one tab's dataset with the other tab's chart options.
     this.activeTab = tabName;
     this.currentDataset = dataset;
-    this.chart?.clear();
+    this.ensureLiveChart()?.clear();
     await this.updateDatasetFromAnimationCursor();
   }
 
@@ -754,6 +1242,9 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
   async switchChartMode(chartMode: ChartMode) {
     this.chartMode = chartMode;
     if (this.isChartZoomOpen) {
+      // Choosing a line or bar chart leaves the pie chart.
+      this.zoomedPie = null;
+      this.chartSaveMessage = null;
       await this.renderZoomedChart();
     } else if (this.resultsOpen && this.selectedStoredResult) {
       await this.renderStoredResult();
@@ -790,9 +1281,7 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
       this.simulationErrorNode = null;
       this.currentDataset = null;
       this.isPlaying = false;
-      if (this.chart) {
-        this.chart.clear();
-      }
+      this.ensureLiveChart()?.clear();
 
       await this.simulate();
       this.isCurrentResultSaved = false;
@@ -820,11 +1309,6 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
         this.activeTab = TabName.TimeSeries;
       }
 
-      this.chart = echarts.init(this.chartContainer!, null, {
-        height: 400,
-        width: 'auto',
-      });
-
       this.currentDataset = await this.tabNameToDatasetFunction[
         this.activeTab
       ]?.(this.simulationResult!);
@@ -834,6 +1318,10 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
       ) {
         this.currentDataset = this.createBatchMedianDataset();
       }
+
+      // Created only now, after the last await, so it lands in the element
+      // the panel shows at this moment (it is replaced on every open).
+      this.ensureLiveChart();
 
       this.animationCursor = 0;
       this.startAnimation();
@@ -857,7 +1345,7 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
       } else {
         console.error(e);
       }
-      this.chart?.clear();
+      this.ensureLiveChart()?.clear();
       return;
     } finally {
       if (isCanceled) {
@@ -895,8 +1383,33 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
   }
 
   @action
-  async didInsertChartContainer(element: any) {
+  async didInsertChartContainer(element: HTMLElement) {
     this.chartContainer = element;
+  }
+
+  // The live chart for the panel's current chart element: reused while that
+  // element stays, created anew after the panel was closed and reopened.
+  private ensureLiveChart() {
+    const container = this.chartContainer;
+    if (!container) return undefined;
+    if (this.chart && !this.chart.isDisposed()) {
+      if (this.chart.getDom() === container) return this.chart;
+      this.chart.dispose();
+    }
+    this.chart =
+      echarts.getInstanceByDom(container) ??
+      echarts.init(container, null, { height: 400, width: 'auto' });
+    return this.chart;
+  }
+
+  // Closing the panel removes its chart element; the next open inserts a new
+  // one, so the chart drawn into this one is disposed with it.
+  @action
+  willDestroyChartContainer(element: HTMLElement) {
+    const chart = echarts.getInstanceByDom(element);
+    if (chart && this.chart === chart) this.chart = undefined;
+    chart?.dispose();
+    if (this.chartContainer === element) this.chartContainer = undefined;
   }
 
   @action
@@ -942,9 +1455,12 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
     this.simulationWorker.terminate();
     this.simulationWorker = undefined;
     this.simulationWorkerReject?.(
-      Object.assign(new Error('Simulation batch was superseded by a newer run.'), {
-        name: 'SimulationBatchCanceled',
-      }),
+      Object.assign(
+        new Error('Simulation batch was superseded by a newer run.'),
+        {
+          name: 'SimulationBatchCanceled',
+        },
+      ),
     );
     this.simulationWorkerReject = undefined;
     this.isBatchRunning = false;
@@ -981,7 +1497,9 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
         this.isBatchRunning = false;
       };
 
-      worker.onmessage = (event: MessageEvent<SimulationBatchWorkerMessage>) => {
+      worker.onmessage = (
+        event: MessageEvent<SimulationBatchWorkerMessage>,
+      ) => {
         const message = event.data;
         if (message.type === 'progress') {
           this.completedSimulations = message.completed;
@@ -1116,7 +1634,8 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
     this.initialResultsLoadStarted = true;
     if (isInitialLoad) {
       this.initialResultsProgressTimer = setTimeout(() => {
-        if (!this.isDestroying && !this.isDestroyed) this.showInitialResultsProgress = true;
+        if (!this.isDestroying && !this.isDestroyed)
+          this.showInitialResultsProgress = true;
       }, 3000);
     }
     this.pendingStoredResultsLoads++;
@@ -1130,18 +1649,32 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
         $limit: isInitialLoad ? 1 : this.resultsPageSize,
       });
       if (isInitialLoad) {
-        this.initialResultsTotal = Math.min(this.resultsPageSize, Math.max(0, response.total - skip));
+        this.initialResultsTotal = Math.min(
+          this.resultsPageSize,
+          Math.max(0, response.total - skip),
+        );
         this.initialResultsLoaded = response.data.length;
         const remaining = await Promise.all(
-          Array.from({ length: Math.max(0, this.initialResultsTotal - response.data.length) }, async (_, index) => {
-            const page = await (this.feathers.app.service('models') as any).findSimulationResults({
-              modelsVersionsId: this.args.model.id!,
-              $skip: skip + index + 1,
-              $limit: 1,
-            });
-            if (!this.isDestroying && !this.isDestroyed) this.initialResultsLoaded += page.data.length;
-            return page.data;
-          }),
+          Array.from(
+            {
+              length: Math.max(
+                0,
+                this.initialResultsTotal - response.data.length,
+              ),
+            },
+            async (_, index) => {
+              const page = await (
+                this.feathers.app.service('models') as any
+              ).findSimulationResults({
+                modelsVersionsId: this.args.model.id!,
+                $skip: skip + index + 1,
+                $limit: 1,
+              });
+              if (!this.isDestroying && !this.isDestroyed)
+                this.initialResultsLoaded += page.data.length;
+              return page.data;
+            },
+          ),
         );
         response.data = [...response.data, ...remaining.flat()];
       }
@@ -1172,7 +1705,8 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
       if (isInitialLoad) {
         clearTimeout(this.initialResultsProgressTimer);
         this.initialResultsProgressTimer = undefined;
-        if (!this.isDestroying && !this.isDestroyed) this.showInitialResultsProgress = false;
+        if (!this.isDestroying && !this.isDestroyed)
+          this.showInitialResultsProgress = false;
       }
       this.pendingStoredResultsLoads--;
     }
@@ -1183,6 +1717,7 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
     this.resultsOpen = true;
     this.resultsPage = 1;
     this.isResultsListCollapsed = false;
+    void this.loadChartSettings();
     await this.loadStoredResults();
   }
 
@@ -1204,8 +1739,12 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
     if (this.zoomedChartContext === 'stored') {
       this.closeChartZoom();
     }
+    for (const chart of this.savedCardCharts.values()) chart.dispose();
+    this.savedCardCharts.clear();
     this.resultsOpen = false;
     this.selectedStoredResult = null;
+    this.storedRenderId++;
+    this.isGeneratingStoredChart = false;
     this.showStoredScatterPlotTab = false;
     this.storedSeriesColorOverrides = {};
     this.disposeStoredCharts();
@@ -1221,10 +1760,25 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
     this.storedCharts.clear();
   }
 
+  // The stored scatter chart's own element. Time-series cards never set
+  // storedChartContainer, so a scatter render can't land in a card that is
+  // about to be removed.
   @action
   async didInsertStoredChart(element: HTMLElement) {
     this.storedChartContainer = element;
     if (this.selectedStoredResult) await this.renderStoredResult();
+  }
+
+  // Ember runs this after the next view's elements are inserted (e.g. the
+  // time-series cards), so it only clears what still belongs to `element`.
+  @action
+  willDestroyStoredChart(element: HTMLElement) {
+    const chart = echarts.getInstanceByDom(element);
+    if (chart && this.storedChart === chart) this.storedChart = undefined;
+    chart?.dispose();
+    if (this.storedChartContainer === element) {
+      this.storedChartContainer = undefined;
+    }
   }
 
   @action
@@ -1238,7 +1792,6 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
     this.storedCharts.set(card.id, chart);
     if (card.id === 'all') {
       this.storedChart = chart;
-      this.storedChartContainer = element;
     }
     chart.setOption(this.getStoredCardOption(card));
   }
@@ -1254,7 +1807,6 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
     this.storedCharts.delete(id);
     if (this.storedChart === chart) {
       this.storedChart = undefined;
-      this.storedChartContainer = undefined;
     }
   }
 
@@ -1327,19 +1879,23 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
     this.isGeneratingStoredChart = true;
     try {
       const storedBatchDatasets = await this.getRunDatasets(target.result);
-      if (this.selectedStoredResult !== target) return;
+      // Switching to the scatter tab meanwhile makes the cards obsolete, and
+      // their overview would replace the scatter dataset.
+      if (
+        this.selectedStoredResult !== target ||
+        this.activeTab !== TabName.TimeSeries
+      ) {
+        return;
+      }
 
       this.storedBatchDatasets = storedBatchDatasets;
       if (!this.overviewOutputsInitialized) {
-        this.enabledOverviewOutputs = storedBatchDatasets[0]?.series.map(
-          (series) => series.name,
-        ) ?? [];
+        this.enabledOverviewOutputs =
+          storedBatchDatasets[0]?.series.map((series) => series.name) ?? [];
         this.overviewOutputsInitialized = true;
       }
       this.selectedStoredBatchRuns = [0];
-      const overview = this.createBatchMedianDataset(
-        this.storedBatchDatasets,
-      );
+      const overview = this.createBatchMedianDataset(this.storedBatchDatasets);
       this.storedCurrentDataset = overview;
       this.storedChartCards = [
         {
@@ -1356,8 +1912,12 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
       // Existing keyed card elements are reused when switching results, so
       // explicitly apply the freshly prepared datasets to their charts.
       this.renderStoredChartCards();
+      this.renderSavedChartCards();
     } finally {
-      if (this.selectedStoredResult === target) {
+      if (
+        this.selectedStoredResult === target &&
+        this.activeTab === TabName.TimeSeries
+      ) {
         this.isGeneratingStoredChart = false;
       }
     }
@@ -1434,9 +1994,7 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
         ...this.selectedStoredBatchRuns.flatMap((runIndex) => {
           const selectedSeries = this.storedBatchDatasets[
             runIndex
-          ]?.series.find(
-            (candidate) => candidate.name === medianSeries.name,
-          );
+          ]?.series.find((candidate) => candidate.name === medianSeries.name);
           if (!selectedSeries) return [];
           const runColor =
             this.storedRunColors[runIndex] ??
@@ -1477,14 +2035,24 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
       yAxis: { type: 'value', scale: this.useStoredTightYAxis },
       tooltip: { trigger: 'item' },
       animation: false,
-      series: (dataset?.series ?? []).filter((series) => this.enabledOverviewOutputs.includes(series.name)).map((series) => ({
-        ...series,
-        type: 'line',
-        symbol: 'circle',
-        symbolSize: 4,
-        lineStyle: { color: this.overviewOutputOptions.find((output) => output.name === series.name)?.color },
-        itemStyle: { color: this.overviewOutputOptions.find((output) => output.name === series.name)?.color },
-      })),
+      series: (dataset?.series ?? [])
+        .filter((series) => this.enabledOverviewOutputs.includes(series.name))
+        .map((series) => ({
+          ...series,
+          type: 'line',
+          symbol: 'circle',
+          symbolSize: 4,
+          lineStyle: {
+            color: this.overviewOutputOptions.find(
+              (output) => output.name === series.name,
+            )?.color,
+          },
+          itemStyle: {
+            color: this.overviewOutputOptions.find(
+              (output) => output.name === series.name,
+            )?.color,
+          },
+        })),
     };
   }
 
@@ -1497,10 +2065,11 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
 
   private renderStoredChartCards() {
     for (const card of this.storedChartCards) {
-      this.storedCharts.get(card.id)?.setOption(
-        this.getStoredCardOption(card),
-        { replaceMerge: ['series'] },
-      );
+      this.storedCharts
+        .get(card.id)
+        ?.setOption(this.getStoredCardOption(card), {
+          replaceMerge: ['series'],
+        });
     }
   }
 
@@ -1587,8 +2156,10 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
   @action
   async addRunToStoredBatch() {
     const target = this.selectedStoredResult;
-    if (!target || this.isBatchRunning || this.hasInvalidStoredParameters) return;
-    if ((target.result.batchResults?.length || 1) >= MAX_DEVIATION_COUNT) return;
+    if (!target || this.isBatchRunning || this.hasInvalidStoredParameters)
+      return;
+    if ((target.result.batchResults?.length || 1) >= MAX_DEVIATION_COUNT)
+      return;
     const scenario = Object.fromEntries(
       this.storedParameterInputs.map((input) => [
         input.nodeId,
@@ -1622,6 +2193,7 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
       run: newResult,
       scenario,
     });
+    this.resultRunsCache.delete(target.id);
     if (this.selectedStoredResult !== target) return;
 
     target.result = updated.result;
@@ -1634,39 +2206,46 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
   }
 
   private async renderStoredResult() {
-    if (!this.storedChartContainer || !this.selectedStoredResult) return;
+    const result = this.selectedStoredResult;
+    if (!this.storedChartContainer || !result) return;
 
     const tabName = this.activeTab;
     const chartContainer = this.storedChartContainer;
     if (tabName === TabName.TimeSeries) return;
 
+    // Inserting the chart element and selecting a result both start a render;
+    // only the latest one may draw, or they dispose each other's charts.
+    const renderId = ++this.storedRenderId;
     this.isGeneratingStoredChart = true;
     try {
-      const rawDataset = await this.tabNameToDatasetFunction[tabName](
-        this.selectedStoredResult.result,
+      const dataset = await this.tabNameToDatasetFunction[tabName](
+        result.result,
       );
       if (
+        renderId !== this.storedRenderId ||
         this.activeTab !== tabName ||
+        this.selectedStoredResult !== result ||
         this.storedChartContainer !== chartContainer
       ) {
         return;
       }
-      const dataset = rawDataset;
+
+      const index = dataset.times.length - 1;
+      this.storedScatterStepIndex = index;
       this.storedCurrentDataset = dataset;
 
-      this.storedChart?.dispose();
+      echarts.getInstanceByDom(chartContainer)?.dispose();
       this.storedChart = echarts.init(chartContainer, null, {
         height: 400,
         width: 'auto',
       });
-      const index = dataset.times.length - 1;
-      const optionsByIndex = this.getScatterPlotChartOptionByIndex(
-        index,
-        dataset,
+      this.storedChart.setOption(
+        this.getScatterPlotChartOptionByIndex(index, dataset),
       );
-      this.storedChart.setOption(optionsByIndex);
     } finally {
-      this.isGeneratingStoredChart = false;
+      if (renderId === this.storedRenderId) {
+        this.isGeneratingStoredChart = false;
+      }
     }
   }
 
@@ -1677,7 +2256,15 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
       context === 'live' ? this.currentDataset : this.storedCurrentDataset;
     if (!dataset) return;
 
+    this.resetChartEditorState();
     this.zoomedChartContext = context;
+    this.isChartZoomOpen = true;
+    void this.loadChartSettings();
+    if (this.zoomedChartContainer) await this.renderZoomedChart();
+  }
+
+  // Starts the editor afresh for the next chart opened in the zoom.
+  private resetChartEditorState() {
     this.isChartEditorSidebarOpen = false;
     this.chartEditorHasChanges = false;
     this.chartEditorResults = [];
@@ -1685,8 +2272,54 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
     this.chartEditorColors = new Map();
     this.chartEditorLoadToken++;
     this.isChartEditorPrepared = false;
+    this.zoomedSavedChartId = null;
+    this.chartEditorChartName = '';
+    this.chartSaveMessage = null;
+    this.zoomedPie = null;
+    this.piePopover = null;
+  }
+
+  // Opens a saved chart, drawn for the stored result shown, in the zoom with
+  // its selection loaded into the editor.
+  @action
+  async openSavedChartZoom(chartId: string) {
+    const saved = this.savedCharts.find((chart) => chart.id === chartId);
+    if (!saved || !this.selectedStoredResult) return;
+
+    this.resetChartEditorState();
+    this.zoomedStoredCardId = null;
+    this.zoomedChartContext = 'stored';
+    this.zoomedSavedChartId = saved.id;
+    this.chartEditorChartName = saved.name;
+    this.displayBeforeSavedChart ??= {
+      chartMode: this.chartMode,
+      tightYAxis: this.useStoredTightYAxis,
+    };
+    this.chartMode = saved.config.chartMode as ChartMode;
+    this.useStoredTightYAxis = !!saved.config.tightYAxis;
     this.isChartZoomOpen = true;
-    if (this.zoomedChartContainer) await this.renderZoomedChart();
+
+    const loadToken = this.chartEditorLoadToken;
+    this.isChartEditorPrepared = true;
+    await this.prepareChartEditorResults(loadToken, saved.config);
+    if (loadToken !== this.chartEditorLoadToken) return;
+    this.chartEditorHasChanges = true;
+    if (saved.config.pie) {
+      const option = this.getChartEditorOption();
+      this.zoomedPie = {
+        timeIndex: saved.config.pie.timeIndex,
+        times: option.xAxis.data,
+        lines: pieLinesFromOption(option),
+      };
+    }
+    await this.renderZoomedChart();
+  }
+
+  @action
+  async handleSavedChartZoomKeydown(chartId: string, event: KeyboardEvent) {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    await this.openSavedChartZoom(chartId);
   }
 
   @action
@@ -1703,14 +2336,21 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
     this.zoomedStoredCardId = null;
     this.isChartZoomOpen = false;
     this.zoomedChartContext = null;
-    this.isChartEditorSidebarOpen = false;
-    this.chartEditorResults = [];
-    this.chartEditorRuns = new Map();
-    this.chartEditorColors = new Map();
-    this.chartEditorHasChanges = false;
+    this.resetChartEditorState();
     this.isChartEditorLoading = false;
-    this.chartEditorLoadToken++;
-    this.isChartEditorPrepared = false;
+    // A saved chart's own chart type and y-axis range only applied to it.
+    const before = this.displayBeforeSavedChart;
+    this.displayBeforeSavedChart = undefined;
+    if (
+      before &&
+      (before.chartMode !== this.chartMode ||
+        before.tightYAxis !== this.useStoredTightYAxis)
+    ) {
+      this.chartMode = before.chartMode;
+      this.useStoredTightYAxis = before.tightYAxis;
+      this.renderStoredChartCards();
+      void this.updateDatasetFromAnimationCursor();
+    }
     this.zoomedChartResizeObserver?.disconnect();
     this.zoomedChartResizeObserver = undefined;
     this.zoomedChart?.dispose();
@@ -1733,16 +2373,52 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
     this.zoomedChart?.resize();
   };
 
+  // A new chart instance for the zoom. It is rendered at a higher backing
+  // resolution than the small inline charts so the zoomed-in view (and
+  // anything exported as PNG from it) stays sharp.
+  private createZoomedChart(container: HTMLElement) {
+    this.zoomedChart?.dispose();
+    const chart = echarts.init(container, null, {
+      devicePixelRatio: (window.devicePixelRatio || 1) * 2,
+    });
+    // On the canvas rather than the series, so a click anywhere in the plot
+    // picks the nearest time step, also on lines drawn without symbols.
+    chart
+      .getZr()
+      .on('click', (event) => this.handleZoomedChartClick(chart, event));
+    this.zoomedChart = chart;
+    return chart;
+  }
+
+  // Reuses the zoom's chart instance while it still draws into `container`.
+  private ensureZoomedChart(container: HTMLElement) {
+    const chart = this.zoomedChart;
+    if (chart && !chart.isDisposed() && chart.getDom() === container) {
+      return chart;
+    }
+    return this.createZoomedChart(container);
+  }
+
   private async renderZoomedChart() {
     if (!this.zoomedChartContainer || !this.zoomedChartContext) return;
+    // A saved chart draws once its selection is loaded into the editor, not
+    // the result's own chart before that.
+    if (this.zoomedSavedChartId && !this.chartEditorHasChanges) return;
+
+    const pie = this.zoomedPieSource();
+    if (pie) {
+      const timeIndex = this.clampPieIndex(pie.lines, pie.times);
+      this.ensureZoomedChart(this.zoomedChartContainer).setOption(
+        buildPieOption(pieSlicesAt(pie.lines, timeIndex).slices, 'full'),
+        { notMerge: true },
+      );
+      return;
+    }
 
     if (this.chartEditorHasChanges) {
       // Reuse the instance across checkbox toggles instead of re-creating it
       // each time, which flickered; notMerge drops deselected series.
-      this.zoomedChart ??= echarts.init(this.zoomedChartContainer, null, {
-        devicePixelRatio: (window.devicePixelRatio || 1) * 2,
-      });
-      this.zoomedChart.setOption(
+      this.ensureZoomedChart(this.zoomedChartContainer).setOption(
         this.withTightYAxisRange(this.getChartEditorOption()),
         { notMerge: true },
       );
@@ -1754,11 +2430,9 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
         (candidate) => candidate.id === this.zoomedStoredCardId,
       );
       if (!card) return;
-      this.zoomedChart?.dispose();
-      this.zoomedChart = echarts.init(this.zoomedChartContainer, null, {
-        devicePixelRatio: 2,
-      });
-      this.zoomedChart.setOption(this.getStoredCardOption(card));
+      this.createZoomedChart(this.zoomedChartContainer).setOption(
+        this.getStoredCardOption(card),
+      );
       return;
     }
 
@@ -1768,13 +2442,11 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
         : this.storedCurrentDataset;
     if (!dataset) return;
 
-    this.zoomedChart?.dispose();
-    this.zoomedChart = echarts.init(this.zoomedChartContainer, null, {
-      // Render at a higher backing resolution than the small inline charts so
-      // the zoomed-in view (and anything exported as PNG from it) stays sharp.
-      devicePixelRatio: (window.devicePixelRatio || 1) * 2,
-    });
-    const index = dataset.times.length - 1;
+    this.createZoomedChart(this.zoomedChartContainer);
+    const index = this.chartStepIndex(
+      dataset,
+      this.zoomedChartContext === 'live' ? 'live' : 'stored',
+    );
     const optionsByIndex = this.tabNameToChartOptionByIndex[this.activeTab](
       index,
       dataset,
@@ -1782,11 +2454,509 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
         ? this.storedSeriesColorOverrides
         : undefined,
     );
-    this.zoomedChart.setOption(
+    this.zoomedChart!.setOption(
       this.activeTab === TabName.TimeSeries
         ? this.withTightYAxisRange(optionsByIndex)
         : optionsByIndex,
     );
+  }
+
+  // The lines the zoomed pie chart divides up: the editor's selection once
+  // it was edited (so the pie follows it), else the chart it was opened from.
+  private zoomedPieSource(): { lines: PieLine[]; times: number[] } | null {
+    if (!this.zoomedPie) return null;
+    if (this.chartEditorHasChanges) {
+      const option = this.getChartEditorOption();
+      return { lines: pieLinesFromOption(option), times: option.xAxis.data };
+    }
+    return { lines: this.zoomedPie.lines, times: this.zoomedPie.times };
+  }
+
+  private clampPieIndex(lines: PieLine[], times: number[]) {
+    const steps = Math.max(times.length, pieStepCount(lines));
+    return Math.min(Math.max(0, this.zoomedPie?.timeIndex ?? 0), steps - 1);
+  }
+
+  private pieTimeLabel(times: number[], index: number) {
+    return times.length
+      ? formatTimeStep(this.intl, times, index, this.args.model.timeUnits)
+      : this.intl.t('components.simulate_modal.pie_step', {
+          number: index + 1,
+        });
+  }
+
+  get zoomedPieLabel() {
+    const pie = this.zoomedPieSource();
+    return pie
+      ? this.pieTimeLabel(pie.times, this.clampPieIndex(pie.lines, pie.times))
+      : '';
+  }
+
+  get zoomedPieStepCount() {
+    const pie = this.zoomedPieSource();
+    return pie ? Math.max(pie.times.length, pieStepCount(pie.lines)) : 0;
+  }
+
+  @cached
+  get piePopoverView() {
+    const popover = this.piePopover;
+    if (!popover) return null;
+    const { slices, omitted } = pieSlicesAt(popover.lines, popover.timeIndex);
+    return {
+      x: popover.x,
+      y: popover.y,
+      slices,
+      omitted,
+      title: this.pieTimeLabel(popover.times, popover.timeIndex),
+    };
+  }
+
+  // A click into the plot of a time-series chart shows the pie chart of that
+  // time step next to it.
+  private handleZoomedChartClick(
+    chart: echarts.ECharts,
+    event: { offsetX: number; offsetY: number },
+  ) {
+    if (performance.now() < this.suppressZoomClickUntil) return;
+    if (
+      chart !== this.zoomedChart ||
+      this.zoomedPie ||
+      this.piePopover ||
+      this.activeTab !== TabName.TimeSeries
+    ) {
+      return;
+    }
+    const point = [event.offsetX, event.offsetY];
+    let axisValue: number | undefined;
+    try {
+      if (!chart.containPixel({ gridIndex: 0 }, point)) return;
+      const converted = chart.convertFromPixel({ gridIndex: 0 }, point) as
+        | number[]
+        | number;
+      axisValue = Array.isArray(converted) ? converted[0] : converted;
+    } catch {
+      // A chart without a cartesian grid has no time steps to pick.
+      return;
+    }
+
+    const option = chart.getOption() as {
+      series?: unknown;
+      xAxis?: { data?: unknown[] }[];
+    };
+    const times = (option.xAxis?.[0]?.data ?? []).map(Number);
+    const lines = pieLinesFromOption(option, (seriesIndex) =>
+      this.drawnSeriesColor(chart, seriesIndex),
+    );
+    const steps = Math.max(times.length, pieStepCount(lines));
+    if (!lines.length || !steps || !Number.isFinite(axisValue)) return;
+
+    const rect = chart.getDom().getBoundingClientRect();
+    this.piePopover = {
+      x: rect.left + event.offsetX,
+      y: rect.top + event.offsetY,
+      timeIndex: Math.min(Math.max(0, Math.round(axisValue!)), steps - 1),
+      times,
+      lines,
+    };
+  }
+
+  // The color echarts drew a series in when the option doesn't name one (it
+  // then comes from the theme palette). Not part of echarts' public API, so
+  // it falls back to the palette order.
+  private drawnSeriesColor(chart: echarts.ECharts, seriesIndex: number) {
+    try {
+      const style = (chart as unknown as EchartsInternals)
+        .getModel()
+        .getSeriesByIndex(seriesIndex)
+        ?.getData()
+        .getVisual('style');
+      const color = style?.fill ?? style?.stroke;
+      if (typeof color === 'string') return color;
+    } catch {
+      // Fall through to the palette.
+    }
+    return DEFAULT_CHART_COLOR_PALETTE[
+      seriesIndex % DEFAULT_CHART_COLOR_PALETTE.length
+    ];
+  }
+
+  @action openPieInZoom() {
+    const popover = this.piePopover;
+    this.piePopover = null;
+    if (!popover) return;
+    if (!pieSlicesAt(popover.lines, popover.timeIndex).slices.length) return;
+    this.zoomedPie = {
+      timeIndex: popover.timeIndex,
+      times: popover.times,
+      lines: popover.lines,
+    };
+    this.chartSaveMessage = null;
+    void this.renderZoomedChart();
+  }
+
+  @action closePiePopover(event?: Event) {
+    // The pointerdown that closes it must not let its click open the next.
+    const target = event?.target;
+    if (
+      target instanceof globalThis.Node &&
+      this.zoomedChartContainer?.contains(target)
+    ) {
+      this.suppressZoomClickUntil =
+        performance.now() + PIE_CLOSE_CLICK_GRACE_MS;
+    }
+    this.piePopover = null;
+  }
+
+  @action stepZoomedPie(delta: number) {
+    const pie = this.zoomedPieSource();
+    if (!pie || !this.zoomedPie) return;
+    const timeIndex = this.clampPieIndex(pie.lines, pie.times) + delta;
+    if (timeIndex < 0 || timeIndex >= this.zoomedPieStepCount) return;
+    this.zoomedPie = { ...this.zoomedPie, timeIndex };
+    this.chartSaveMessage = null;
+    void this.renderZoomedChart();
+  }
+
+  @action closeZoomedPie() {
+    this.zoomedPie = null;
+    this.chartSaveMessage = null;
+    // The time-series chart it was opened from (or the editor selection).
+    void this.renderZoomedChart();
+  }
+
+  get canStepZoomedPieBack() {
+    const pie = this.zoomedPieSource();
+    return !!pie && this.clampPieIndex(pie.lines, pie.times) > 0;
+  }
+
+  get canStepZoomedPieForward() {
+    const pie = this.zoomedPieSource();
+    return (
+      !!pie &&
+      this.clampPieIndex(pie.lines, pie.times) < this.zoomedPieStepCount - 1
+    );
+  }
+
+  get isUpdatingSavedChart() {
+    const saved = this.savedCharts.find(
+      (chart) => chart.id === this.zoomedSavedChartId,
+    );
+    return !!saved && isSameName(saved.name, this.chartEditorChartName);
+  }
+
+  get canSaveZoomedChart() {
+    return (
+      this.canSaveChartSettings &&
+      this.activeTab === TabName.TimeSeries &&
+      !!this.chartEditorChartName.trim() &&
+      !this.isSavingChart
+    );
+  }
+
+  @action updateChartEditorChartName(event: Event) {
+    this.chartEditorChartName = (event.target as HTMLInputElement).value;
+    this.chartSaveMessage = null;
+  }
+
+  // Stores what the zoom shows - the editor's selection, its colors, the
+  // chart type and the pie chart's time step - as a named chart of this model
+  // version. Saving a saved chart under its own name updates it; saving
+  // under another chart's name replaces that one.
+  @action
+  async saveZoomedChart(event?: Event) {
+    event?.preventDefault();
+    const name = this.chartEditorChartName.trim();
+    if (!name || !this.canSaveZoomedChart || !this.zoomedChartContext) return;
+    this.isSavingChart = true;
+    this.chartSaveMessage = null;
+    try {
+      // Without the editor opened, its selection is what the chart shows.
+      if (!this.isChartEditorPrepared) {
+        this.isChartEditorPrepared = true;
+        await this.prepareChartEditorResults(this.chartEditorLoadToken);
+      }
+      const config = this.currentChartConfig();
+      if (!config) {
+        this.chartSaveMessage = this.intl.t(
+          'components.simulate_modal.chart_save_nothing',
+        );
+        return;
+      }
+      let targetId = this.isUpdatingSavedChart ? this.zoomedSavedChartId : null;
+      if (!targetId) {
+        const sameName = this.savedCharts.find((chart) =>
+          isSameName(chart.name, name),
+        );
+        if (sameName) {
+          if (
+            !confirm(
+              this.intl.t('components.simulate_modal.confirm_overwrite_chart', {
+                name: sameName.name,
+              }),
+            )
+          ) {
+            return;
+          }
+          targetId = sameName.id;
+        }
+      }
+      const saved = this.toSavedChart(
+        await this.chartSettingsService.saveSimulationChart({
+          modelsVersionsId: this.args.model.id!,
+          ...(targetId ? { id: targetId } : {}),
+          name,
+          config,
+        }),
+      );
+      this.savedCharts = byName([
+        ...this.savedCharts.filter((chart) => chart.id !== saved.id),
+        saved,
+      ]);
+      this.zoomedSavedChartId = saved.id;
+      this.chartEditorChartName = saved.name;
+      this.chartSaveMessage = this.intl.t(
+        'components.simulate_modal.chart_saved',
+      );
+      void this.renderSavedChartCard(saved.id);
+    } catch (error) {
+      console.error('Failed to save the chart', error);
+      this.chartSaveMessage = this.intl.t(
+        'components.simulate_modal.chart_save_failed',
+      );
+    } finally {
+      if (!this.isDestroying && !this.isDestroyed) this.isSavingChart = false;
+    }
+  }
+
+  // The editor's selection as a saved chart's configuration; null when
+  // nothing is selected.
+  private currentChartConfig(): SavedChartConfig | null {
+    const originId = this.chartEditorOriginId;
+    const entries = this.chartEditorResults
+      .filter(
+        (result) =>
+          result.isLoaded &&
+          result.selectedSourceIds.length > 0 &&
+          result.variables.some((variable) => variable.selected) &&
+          // A live run that isn't stored can only stand for the shown result.
+          (result.id === originId || result.id !== LIVE_CHART_EDITOR_RESULT_ID),
+      )
+      .map((result) => ({
+        resultId: result.id === originId ? null : result.id,
+        resultName: result.name.slice(0, 255),
+        sourceIds: result.selectedSourceIds,
+        variables: result.variables
+          .filter((variable) => variable.selected)
+          .map((variable) => ({
+            name: variable.name,
+            color: this.assignChartEditorColor(result.id, variable.name),
+          })),
+      }));
+    if (!entries.length) return null;
+    return {
+      chartMode: this.chartMode === ChartMode.Bar ? 'bar' : 'line',
+      tightYAxis: this.useStoredTightYAxis,
+      ...(this.zoomedPie
+        ? {
+            pie: {
+              timeIndex: (() => {
+                const pie = this.zoomedPieSource()!;
+                return this.clampPieIndex(pie.lines, pie.times);
+              })(),
+            },
+          }
+        : {}),
+      entries,
+    };
+  }
+
+  @action
+  async deleteSavedChart(chart: SavedChart, event: Event) {
+    event.stopPropagation();
+    if (
+      !confirm(
+        this.intl.t('components.simulate_modal.confirm_delete_chart', {
+          name: chart.name,
+        }),
+      )
+    ) {
+      return;
+    }
+    await this.chartSettingsService.deleteSimulationChart({
+      id: chart.id,
+    });
+    this.savedCharts = this.savedCharts.filter(
+      (candidate) => candidate.id !== chart.id,
+    );
+  }
+
+  @action
+  didInsertSavedChartCard(element: HTMLElement) {
+    const id = element.dataset['savedChartId'];
+    if (!id) return;
+    this.savedCardCharts.get(id)?.dispose();
+    this.savedCardCharts.set(id, echarts.init(element));
+    void this.renderSavedChartCard(id);
+  }
+
+  @action
+  willDestroySavedChartCard(element: HTMLElement) {
+    const id = element.dataset['savedChartId'];
+    if (!id) return;
+    const chart = this.savedCardCharts.get(id);
+    // A replacement card may already have registered a new chart with this ID.
+    if (chart?.getDom() !== element) return;
+    chart.dispose();
+    this.savedCardCharts.delete(id);
+  }
+
+  private renderSavedChartCards() {
+    for (const id of this.savedCardCharts.keys()) {
+      void this.renderSavedChartCard(id);
+    }
+  }
+
+  // Draws a saved chart for the stored result shown.
+  private async renderSavedChartCard(id: string) {
+    const chart = this.savedCardCharts.get(id);
+    const saved = this.savedCharts.find((candidate) => candidate.id === id);
+    const result = this.selectedStoredResult;
+    const runs = this.storedBatchDatasets;
+    if (!chart || !saved || !result || !runs.length) return;
+    const option = await this.buildSavedChartOption(
+      saved.config,
+      runs,
+      result.name,
+    );
+    // Something newer may have been drawn or shown meanwhile.
+    if (
+      chart.isDisposed() ||
+      this.savedCardCharts.get(id) !== chart ||
+      this.selectedStoredResult !== result ||
+      this.storedBatchDatasets !== runs
+    ) {
+      return;
+    }
+    chart.setOption(option, { notMerge: true });
+  }
+
+  private async buildSavedChartOption(
+    config: SavedChartConfig,
+    originRuns: TimeSeriesDataset[],
+    originName: string,
+  ) {
+    const entries = await this.savedChartEntries(
+      config,
+      originRuns,
+      originName,
+    );
+    const option = buildChartEditorOption(entries, config.chartMode);
+    if (!config.pie) {
+      return {
+        ...option,
+        grid: { left: 48, right: 18, top: 42, bottom: 30 },
+        yAxis: { scale: !!config.tightYAxis },
+      };
+    }
+    const lines = pieLinesFromOption(option);
+    const steps = Math.max(option.xAxis.data.length, pieStepCount(lines));
+    const timeIndex = Math.min(config.pie.timeIndex, Math.max(0, steps - 1));
+    return buildPieOption(pieSlicesAt(lines, timeIndex).slices, 'card');
+  }
+
+  // A saved chart's entries with the data they draw: the shown result for
+  // its own share, the compared stored results for theirs. Variables and
+  // sources a result doesn't have are left out.
+  private async savedChartEntries(
+    config: SavedChartConfig,
+    originRuns: TimeSeriesDataset[],
+    originName: string,
+  ): Promise<ChartEntry[]> {
+    const entries = await Promise.all(
+      config.entries.map(async (entry): Promise<ChartEntry | null> => {
+        const loaded =
+          entry.resultId === null
+            ? { name: originName, runs: originRuns }
+            : await this.loadResultRuns(entry.resultId);
+        const firstRun = loaded?.runs[0];
+        if (!loaded || !firstRun) return null;
+        const sources = this.getChartEditorSources(loaded.runs.length);
+        const sourceIds = entry.sourceIds.filter((id) =>
+          sources.some((source) => source.id === id),
+        );
+        const available = new Set(firstRun.series.map((series) => series.name));
+        const variables = entry.variables
+          .filter((variable) => available.has(variable.name))
+          .map((variable, index) => ({
+            name: variable.name,
+            color:
+              variable.color ??
+              DEFAULT_CHART_COLOR_PALETTE[
+                index % DEFAULT_CHART_COLOR_PALETTE.length
+              ]!,
+          }));
+        return {
+          label: loaded.name,
+          runs: loaded.runs,
+          sources,
+          selectedSourceIds: sourceIds.length ? sourceIds : [sources[0]!.id],
+          variables,
+        };
+      }),
+    );
+    return entries.filter((entry): entry is ChartEntry => entry !== null);
+  }
+
+  // The name and runs of a stored result, loaded once.
+  private loadResultRuns(resultId: string) {
+    let pending = this.resultRunsCache.get(resultId);
+    if (!pending) {
+      pending = (async () => {
+        try {
+          const result =
+            this.storedResults.find((candidate) => candidate.id === resultId) ??
+            (
+              await this.chartSettingsService.findSimulationResults({
+                modelsVersionsId: this.args.model.id!,
+                id: resultId,
+                $limit: 1,
+              })
+            ).data[0];
+          if (!result) return null;
+          return {
+            name: result.name as string,
+            runs: await this.getRunDatasets(result.result),
+          };
+        } catch (error) {
+          console.error('Failed to load a compared result', error);
+          this.resultRunsCache.delete(resultId);
+          return null;
+        }
+      })();
+      this.resultRunsCache.set(resultId, pending);
+    }
+    return pending;
+  }
+
+  @action
+  savedChartTag(chart: SavedChart) {
+    if (!chart.config.pie) return null;
+    const times = this.storedBatchDatasets[0]?.times ?? [];
+    const index = Math.min(
+      chart.config.pie.timeIndex,
+      Math.max(0, times.length - 1),
+    );
+    return this.intl.t('components.simulate_modal.pie_chart_at', {
+      time: times.length
+        ? this.intl.formatNumber(times[index]!, { maximumFractionDigits: 4 })
+        : index + 1,
+    });
+  }
+
+  @action
+  async downloadSavedChartCardPng(chartId: string, name: string) {
+    const chart = this.savedCardCharts.get(chartId);
+    await this.downloadChartAsPng(chart, !chart, name);
   }
 
   // The stored result charts read useStoredTightYAxis in their own options;
@@ -1808,8 +2978,13 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
   // zoomed chart already shows (its own result or the live run). The other
   // results come as names and run counts; their data is loaded when they are
   // expanded (loadChartEditorResult), as a version can hold many results of
-  // several MB each.
-  private async prepareChartEditorResults(loadToken: number) {
+  // several MB each. With a saved chart's configuration (`preset`), its
+  // selection, data sources and colors are preselected instead, and the
+  // results it compares are loaded too.
+  private async prepareChartEditorResults(
+    loadToken: number,
+    preset?: SavedChartConfig,
+  ) {
     const isStale = () =>
       loadToken !== this.chartEditorLoadToken ||
       this.isDestroying ||
@@ -1829,6 +3004,27 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
           : await this.getRunDatasets(origin.result);
         if (isStale()) return;
         runsByResult.set(origin.id, originRuns);
+      }
+
+      // A saved chart's entries by the editor entry they select in.
+      const presetSelections = new Map<
+        string,
+        SavedChartConfig['entries'][number]
+      >();
+      if (preset) {
+        const presetOriginId = this.chartEditorOriginId;
+        for (const entry of preset.entries) {
+          const id = entry.resultId ?? presetOriginId;
+          if (id && !presetSelections.has(id)) presetSelections.set(id, entry);
+        }
+        await Promise.all(
+          preset.entries.map(async ({ resultId }) => {
+            if (!resultId) return;
+            const loaded = await this.loadResultRuns(resultId);
+            if (loaded) runsByResult.set(resultId, loaded.runs);
+          }),
+        );
+        if (isStale()) return;
       }
 
       // Preselect exactly what the zoomed chart shows. The "all outputs" card
@@ -1903,6 +3099,26 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
         const sources = this.getChartEditorSources(
           runs?.length ?? entry.runCount,
         );
+        if (preset) {
+          const selection = presetSelections.get(entry.id);
+          const names = new Set(
+            selection?.variables.map((variable) => variable.name),
+          );
+          const sourceIds = (selection?.sourceIds ?? []).filter((id) =>
+            sources.some((source) => source.id === id),
+          );
+          return {
+            id: entry.id,
+            name: entry.name,
+            sources,
+            selectedSourceIds: sourceIds.length ? sourceIds : [sources[0]!.id],
+            variables: (runs?.[0]?.series ?? []).map((series) => ({
+              name: series.name,
+              selected: names.has(series.name),
+            })),
+            isLoaded: !!runs,
+          };
+        }
         return {
           id: entry.id,
           name: entry.name,
@@ -1920,6 +3136,26 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
           isLoaded: !!runs,
         };
       });
+      if (preset) {
+        // A saved chart keeps the colors it was saved with.
+        for (const [resultId, selection] of presetSelections) {
+          const series = runsByResult.get(resultId)?.[0]?.series ?? [];
+          for (const variable of selection.variables) {
+            if (!series.some((candidate) => candidate.name === variable.name)) {
+              continue;
+            }
+            if (variable.color) {
+              this.chartEditorColors.set(
+                this.chartEditorColorKey(resultId, variable.name),
+                variable.color,
+              );
+            } else {
+              this.assignChartEditorColor(resultId, variable.name);
+            }
+          }
+        }
+        return;
+      }
       // The preselected variables count as added first, keeping the colors
       // the zoomed chart already shows them in.
       const originSeries = originId
@@ -2125,139 +3361,40 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
   // Builds the zoomed chart from the editor selection: for every selected
   // variable one line per chosen median/run and a band for the spread.
   private getChartEditorOption() {
-    const contributing = this.chartEditorResults.filter(
-      (result) =>
-        result.selectedSourceIds.length > 0 &&
-        result.variables.some((variable) => variable.selected),
-    );
-    const bands: object[] = [];
-    const lines: object[] = [];
-    const legendNames: string[] = [];
-    // Results can cover different time ranges; use the longest axis so no
-    // selected series gets cut off.
-    let times: TimeSeriesDataset['times'] = [];
-
-    for (const result of contributing) {
+    const entries: ChartEntry[] = this.chartEditorResults.flatMap((result) => {
       const runs = this.chartEditorRuns.get(result.id) ?? [];
       const firstRun = runs[0];
-      if (!firstRun) continue;
-      if (firstRun.times.length > times.length) times = firstRun.times;
-      const hasSourceChoice = result.sources.length > 1;
-      const lineSourceCount = result.selectedSourceIds.filter(
-        (id) => id !== 'tunnel',
-      ).length;
-
-      for (const variable of result.variables) {
-        if (!variable.selected) continue;
+      if (!firstRun || !result.selectedSourceIds.length) return [];
+      const variables = result.variables.flatMap((variable) => {
+        if (!variable.selected) return [];
         const baseSeries = firstRun.series.find(
           (series) => series.name === variable.name,
         );
-        if (!baseSeries) continue;
+        if (!baseSeries) return [];
         // Median, runs and spread of one variable share its color.
         const color = this.assignChartEditorColor(
           result.id,
           variable.name,
           baseSeries.color,
         );
-        const valuesAt = (timeIndex: number) =>
-          this.getBatchSeriesValues(variable.name, timeIndex, runs);
-
-        for (const sourceId of result.selectedSourceIds) {
-          const source = result.sources.find(
-            (candidate) => candidate.id === sourceId,
-          );
-          if (!source) continue;
-          const name = hasSourceChoice
-            ? `${result.name} · ${variable.name} · ${source.label}`
-            : `${result.name} · ${variable.name}`;
-
-          if (sourceId === 'tunnel') {
-            // A band only reads as such on a line chart.
-            if (this.chartMode !== ChartMode.Line) continue;
-            const lower = baseSeries.data.map((_, timeIndex) =>
-              this.quantile(valuesAt(timeIndex), 0.1),
-            );
-            const upper = baseSeries.data.map((_, timeIndex) =>
-              this.quantile(valuesAt(timeIndex), 0.9),
-            );
-            const stack = `chart-editor-tunnel-${bands.length}`;
-            bands.push(
-              {
-                name: `${name}-base`,
-                type: 'line',
-                stack,
-                stackStrategy: 'all',
-                data: lower,
-                symbol: 'none',
-                lineStyle: { opacity: 0 },
-                areaStyle: { opacity: 0 },
-                tooltip: { show: false },
-                silent: true,
-              },
-              {
-                name,
-                type: 'line',
-                stack,
-                stackStrategy: 'all',
-                data: upper.map(
-                  (value, timeIndex) => value - lower[timeIndex]!,
-                ),
-                symbol: 'none',
-                lineStyle: { opacity: 0 },
-                areaStyle: { color, opacity: 0.18 },
-                itemStyle: { color },
-                tooltip: { show: false },
-                silent: true,
-              },
-            );
-            legendNames.push(name);
-            continue;
-          }
-
-          const isMedian = sourceId === 'median';
-          const runIndex = isMedian
-            ? -1
-            : Number(sourceId.slice('run-'.length));
-          const data = isMedian
-            ? baseSeries.data.map((_, timeIndex) =>
-                this.quantile(valuesAt(timeIndex), 0.5),
-              )
-            : runs[runIndex]?.series.find(
-                (series) => series.name === variable.name,
-              )?.data;
-          if (!data) continue;
-          // With several lines for one variable the median stays solid and
-          // each run gets its own dash pattern.
-          const isDashed = lineSourceCount > 1 && !isMedian;
-          lines.push({
-            name,
-            type: this.chartMode,
-            data,
-            symbol: 'none',
-            lineStyle: {
-              color,
-              width: isMedian ? 2.5 : 1.5,
-              type: isDashed
-                ? CHART_EDITOR_RUN_DASHES[
-                    runIndex % CHART_EDITOR_RUN_DASHES.length
-                  ]
-                : 'solid',
+        return [{ name: variable.name, color }];
+      });
+      return variables.length
+        ? [
+            {
+              label: result.name,
+              runs,
+              sources: result.sources,
+              selectedSourceIds: result.selectedSourceIds,
+              variables,
             },
-            itemStyle: { color },
-          });
-          legendNames.push(name);
-        }
-      }
-    }
-
-    return {
-      legend: { type: 'scroll', data: legendNames, top: 10 },
-      xAxis: { data: times },
-      yAxis: {},
-      tooltip: { trigger: 'axis' },
-      animation: false,
-      series: [...bands, ...lines],
-    };
+          ]
+        : [];
+    });
+    return buildChartEditorOption(
+      entries,
+      this.chartMode === ChartMode.Bar ? 'bar' : 'line',
+    );
   }
 
   get isZoomedChartDownloadDisabled() {
@@ -2340,7 +3477,7 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
   private refreshStoredChartColors() {
     const dataset = this.storedCurrentDataset;
     if (!dataset) return;
-    const index = dataset.times.length - 1;
+    const index = this.chartStepIndex(dataset, 'stored');
 
     if (this.storedChart) {
       this.storedChart.setOption(
@@ -2367,6 +3504,7 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
     const name = (event.target as HTMLInputElement).value.trim();
     if (!name) return;
     result.name = name;
+    this.resultRunsCache.delete(result.id);
     await (this.feathers.app.service('models') as any).renameSimulationResult({
       id: result.id,
       name,
@@ -2387,6 +3525,7 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
     await (this.feathers.app.service('models') as any).deleteSimulationResult({
       id: result.id,
     });
+    this.resultRunsCache.delete(result.id);
 
     if (this.selectedStoredResult?.id === result.id) {
       this.selectedStoredResult = null;
@@ -2540,12 +3679,74 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
 
   @action
   async getScatterPlotDataset(simulateResult: SimulationResult) {
-    const series = [];
+    const series: ScatterDataset[][] = [];
+    let hasPointOutputs = false;
+    // Agents that can be tracked, per population, sized by the most points
+    // any of its outputs had in one step.
+    const agentGroups = new Map<string, AgentGroup>();
+    const addAgentGroup = (population: Node, count: number) => {
+      const existing = agentGroups.get(population.id!);
+      if (existing && existing.agents.length >= count) return;
+      agentGroups.set(
+        population.id!,
+        agentGroup(
+          population.id!,
+          population.name,
+          count,
+          agentNamesOf(population.data),
+        ),
+      );
+    };
 
     for (const [nodeId, value] of Object.entries(simulateResult.nodes)) {
       const populationNode = await this.store.findRecord<Node>('node', nodeId);
 
-      console.log(populationNode.name);
+      // Any other output whose value is a list of [x, y] pairs (e.g. OGC
+      // coordinates) becomes one point series per node and time step.
+      if (populationNode.type !== NodeType.Population) {
+        const chartColor = (populationNode.data as { chartColor?: string })
+          .chartColor;
+        const steps = (value.series as unknown[]).map((step) => ({
+          step,
+          data: toPointData(step),
+        }));
+        // Points of e.g. `[Population].FindAll().Map(x.Location())` are that
+        // population's agents in index order - provided the output is linked
+        // from exactly one population and lists the same number of points in
+        // every step (a filtering formula would shift the order).
+        const population = await this.linkedPopulationOf(populationNode);
+        const counts = new Set(
+          steps.map(({ step, data }) =>
+            Array.isArray(step) && data ? data.length : -1,
+          ),
+        );
+        const agentCount = counts.size === 1 ? [...counts][0]! : -1;
+        const names =
+          population && agentCount > 0 ? agentNamesOf(population.data) : null;
+        if (population && names) addAgentGroup(population, agentCount);
+
+        steps.forEach(({ data: points }, timeIndex) => {
+          if (!points) return;
+          hasPointOutputs = true;
+          const data =
+            population && names
+              ? withAgentIdentity(points, population.id!, names)
+              : points;
+          const dataset = {
+            type: 'scatter',
+            name: populationNode.name,
+            label: populationNode.name,
+            data,
+            ...(chartColor ? { itemStyle: { color: chartColor } } : {}),
+          };
+          if (series[timeIndex]) {
+            series[timeIndex]!.push(dataset);
+          } else {
+            series[timeIndex] = [dataset];
+          }
+        });
+        continue;
+      }
 
       const [edge] = (await populationNode.targetEdgesWithGhosts).filter(
         (edge) => edge.type === EdgeType.AgentPopulation,
@@ -2557,46 +3758,50 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
       });
 
       if (populationNode?.type === NodeType.Population) {
+        const names = agentNamesOf(populationNode.data);
         let timeIndex = 0;
         for (const current of value.series) {
           const datasets = [];
           if (Array.isArray(current)) {
-            const populationData: {
-              id: string;
-              value: [number, number] | null;
-            }[] = [];
-            const stateLocationsMap = new Map<Node, typeof populationData>(
+            const populationData: ScatterPoint[] = [];
+            const stateLocationsMap = new Map<Node, ScatterPoint[]>(
               allStates.map((s) => [s, []]),
             );
+            addAgentGroup(populationNode, current.length);
 
-            for (const stateLocation of current) {
-              // Type guard to ensure we're working with an object that has the expected properties
+            // Agents come in index order, so the n-th entry is agent n.
+            current.forEach((stateLocation: unknown, agentIndex: number) => {
               if (
-                typeof stateLocation === 'object' &&
-                stateLocation !== null &&
-                'id' in stateLocation &&
-                'location' in stateLocation &&
-                'state' in stateLocation
+                typeof stateLocation !== 'object' ||
+                stateLocation === null ||
+                !('location' in stateLocation) ||
+                !('state' in stateLocation)
               ) {
-                const location = {
-                  id: stateLocation.id,
-                  value: stateLocation.location,
-                };
-
-                populationData.push(location);
-                for (const states of allStates) {
-                  // Convert state ID to number for comparison since stateLocation.state contains numbers
-                  const stateIdAsNumber = parseInt(states.id!, 10);
-                  if (stateLocation.state.includes(stateIdAsNumber)) {
-                    stateLocationsMap.get(states)!.push(location);
-                  } else {
-                    stateLocationsMap
-                      .get(states)!
-                      .push({ id: stateLocation.id, value: null });
-                  }
-                }
+                return;
               }
-            }
+              const { location: value, state } = stateLocation as {
+                location: [number, number] | null;
+                state: unknown[] | null;
+              };
+              const location: ScatterPoint = {
+                id: names[agentIndex] || String(agentIndex + 1),
+                value,
+                agent: agentKey(populationNode.id!, agentIndex + 1),
+              };
+
+              populationData.push(location);
+              // The adapter lists the node ids of the agent's active states.
+              const activeStates = new Set((state ?? []).map(String));
+              for (const stateNode of allStates) {
+                stateLocationsMap
+                  .get(stateNode)!
+                  .push(
+                    activeStates.has(String(stateNode.id))
+                      ? location
+                      : { ...location, value: null },
+                  );
+              }
+            });
 
             datasets.push({
               type: 'scatter',
@@ -2624,7 +3829,27 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
       }
     }
 
-    return { times: simulateResult.times, series };
+    return {
+      times: simulateResult.times,
+      series,
+      hasPointOutputs,
+      agentGroups: [...agentGroups.values()],
+    };
+  }
+
+  // The one population linked into `node` (through ghosts too), whose agents
+  // its points may describe; null for none or several.
+  private async linkedPopulationOf(node: Node): Promise<Node | null> {
+    const populations = new Map<string, Node>();
+    for (const edge of await node.targetEdgesWithGhosts) {
+      if (edge.type !== EdgeType.Link) continue;
+      let source = await edge.source;
+      if (source?.isGhost) source = await source.ghostParent;
+      if (source?.type === NodeType.Population) {
+        populations.set(source.id!, source);
+      }
+    }
+    return populations.size === 1 ? [...populations.values()][0]! : null;
   }
 
   @action
@@ -2633,11 +3858,21 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
       return;
     }
     const index = this.getDatasetIndex(this.currentDataset!.times);
+    if (
+      this.activeTab === TabName.ScatterPlot &&
+      this.scatterStepIndex !== index
+    ) {
+      this.scatterStepIndex = index;
+    }
 
+    // No chart element while the panel is closed; the step index above still
+    // drives the map and slider once it reopens.
+    const chart = this.ensureLiveChart();
+    if (!chart) return;
     const optionsByIndex =
       this.tabNameToChartOptionByIndex[this.activeTab](index);
 
-    this.chart!.setOption(optionsByIndex, { replaceMerge: ['series'] });
+    chart.setOption(optionsByIndex, { replaceMerge: ['series'] });
   }
 
   @action
@@ -2798,20 +4033,119 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
     sourceDataset: TimeSeriesDataset | ScatterPlotDataset | null = this
       .currentDataset,
   ) {
-    const currentDataset = (sourceDataset as ScatterPlotDataset).series[index]!;
+    const scatterDataset = sourceDataset as ScatterPlotDataset;
+    const view = this.scatterViewOf(scatterDataset, index);
+    // Geographic points (e.g. longitude 10, latitude 53) would be squeezed
+    // into a corner if the axes started at zero.
+    const axis = {
+      type: 'value',
+      ...(scatterDataset.hasPointOutputs ? { scale: true } : {}),
+    };
+    // Tracked agents: their trail up to this step, then their position,
+    // labelled and outlined above all other points.
+    const agentSeries = view.agents.flatMap((agent) => [
+      ...(agent.trail.length > 1
+        ? [
+            {
+              type: 'line',
+              name: agent.label,
+              data: agent.trail,
+              showSymbol: false,
+              lineStyle: { color: agent.color, width: 2, opacity: 0.8 },
+              itemStyle: { color: agent.color },
+              silent: true,
+              tooltip: { show: false },
+              z: 3,
+            },
+          ]
+        : []),
+      ...(agent.position
+        ? [
+            {
+              type: 'scatter',
+              name: agent.label,
+              data: [
+                {
+                  id: agent.label,
+                  count: 1,
+                  value: agent.position,
+                  seriesName: agent.seriesName,
+                },
+              ],
+              symbolSize: 14,
+              itemStyle: {
+                color: agent.color,
+                borderColor: '#000',
+                borderWidth: 2,
+              },
+              label: {
+                show: true,
+                formatter: agent.label,
+                position: 'top',
+                fontWeight: 'bold',
+              },
+              z: 4,
+            },
+          ]
+        : []),
+    ]);
+    // Points sharing a position become one symbol, sized and labelled by
+    // their count, so the distribution stays visible. While agents are
+    // tracked, the others fade into the background.
+    const series = view.series.map((dataset) => ({
+      ...dataset,
+      itemStyle: { ...dataset.itemStyle, opacity: view.faded ? 0.3 : 1 },
+      data: groupScatterPoints(dataset.data).map(({ ids, value }) => ({
+        id:
+          ids.length > 8 ? `${ids.slice(0, 8).join(', ')}, …` : ids.join(', '),
+        count: ids.length,
+        value,
+        symbolSize: Math.min(48, 10 * Math.sqrt(ids.length)),
+        label: {
+          show: ids.length > 1,
+          formatter: String(ids.length),
+          position: 'inside',
+          fontSize: 10,
+        },
+      })),
+    }));
     return {
       legend: {
         type: 'scroll',
-        data: currentDataset.map((d) => d.name),
+        data: [
+          ...view.series.map((d) => d.name),
+          ...view.agents.map((agent) => agent.label),
+        ],
         top: 10,
       },
-      xAxis: {},
-      yAxis: {},
+      xAxis: axis,
+      yAxis: axis,
       tooltip: {
-        trigger: 'axis',
+        trigger: 'item',
+        formatter: (params: {
+          seriesName: string;
+          data: {
+            id: string;
+            count: number;
+            value: [number, number];
+            seriesName?: string;
+          };
+        }) => {
+          const { id, count, value } = params.data;
+          // A tracked agent is named after itself; its output comes first.
+          const seriesName = params.data.seriesName ?? params.seriesName;
+          const title =
+            count > 1
+              ? `${seriesName}: ${this.intl.t(
+                  'components.simulate_modal.points_count',
+                  { count },
+                )} (${id})`
+              : `${seriesName} ${id}`;
+          return `${echarts.format.encodeHTML(title)}<br/>x: ${value[0]}, y: ${value[1]}`;
+        },
       },
       animation: false,
-      series: currentDataset,
+      series: [...series, ...agentSeries],
     };
   }
 
@@ -2853,7 +4187,11 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
   }
 
   private getDatasetIndex(times: number[]) {
-    return Math.floor(((times.length - 1) / 100) * this.animationCursor);
+    const lastIndex = Math.max(0, times.length - 1);
+    // The epsilon keeps a cursor set from a step index (see seekLiveStep) on
+    // that step despite float rounding.
+    const index = Math.floor((lastIndex / 100) * this.animationCursor + 1e-9);
+    return Math.min(Math.max(0, index), lastIndex);
   }
 
   willDestroy(): void {
@@ -3031,17 +4369,145 @@ export default class FloatingToolbarSimulateModalComponent extends Component<Flo
     return !this.storedChart;
   }
 
+  // The maps the live panel and the stored results show, while shown. Plain
+  // fields: the maps register while rendering, and nothing renders from them.
+  private liveMapApi: SimulationResultMapApi | null = null;
+  private storedMapApi: SimulationResultMapApi | null = null;
+
+  @action registerLiveMap(api: SimulationResultMapApi) {
+    this.liveMapApi = api;
+  }
+
+  @action unregisterLiveMap(api: SimulationResultMapApi) {
+    if (this.liveMapApi === api) this.liveMapApi = null;
+  }
+
+  @action registerStoredMap(api: SimulationResultMapApi) {
+    this.storedMapApi = api;
+  }
+
+  @action unregisterStoredMap(api: SimulationResultMapApi) {
+    if (this.storedMapApi === api) this.storedMapApi = null;
+  }
+
+  // With the map view chosen, the image button downloads the map.
   @action
   async downloadChartPng() {
+    if (this.isScatterMapShown && this.liveMapApi) {
+      const dataset = this.currentDataset as ScatterPlotDataset;
+      await this.downloadMapPng(
+        this.liveMapApi,
+        dataset.times,
+        this.scatterStepIndex,
+      );
+      return;
+    }
     await this.downloadChartAsPng(this.chart, this.isChartDownloadDisabled);
   }
 
   @action
   async downloadStoredChartPng() {
+    if (
+      this.isScatterMapShown &&
+      this.storedMapApi &&
+      this.storedCurrentDataset
+    ) {
+      await this.downloadMapPng(
+        this.storedMapApi,
+        this.storedCurrentDataset.times,
+        this.storedScatterStepIndex,
+      );
+      return;
+    }
     await this.downloadChartAsPng(
       this.storedChart,
       this.isStoredChartDownloadDisabled,
     );
+  }
+
+  private async downloadMapPng(
+    api: SimulationResultMapApi,
+    times: number[],
+    index: number,
+  ) {
+    const caption = formatTimeStep(
+      this.intl,
+      times,
+      index,
+      this.args.model.timeUnits,
+    );
+    await this.downloadFile(
+      api.toPng(caption),
+      `simulation-map-step-${index + 1}`,
+      'png',
+    );
+  }
+
+  // GeoJSON export of coordinate results: offered on the scatter tab when
+  // points lie at longitudes/latitudes.
+  @cached
+  get liveHasGeoPoints() {
+    const dataset = this.currentDataset as ScatterPlotDataset | null;
+    return Boolean(
+      this.activeTab === TabName.ScatterPlot &&
+        dataset?.hasPointOutputs !== undefined &&
+        hasGeographicPoints(dataset.series),
+    );
+  }
+
+  @cached
+  get storedHasGeoPoints() {
+    const dataset = this.storedCurrentDataset as ScatterPlotDataset | null;
+    return Boolean(
+      this.activeTab === TabName.ScatterPlot &&
+        dataset?.hasPointOutputs !== undefined &&
+        hasGeographicPoints(dataset.series),
+    );
+  }
+
+  @action
+  async downloadLiveGeoJson() {
+    if (!this.liveHasGeoPoints) return;
+    await this.downloadGeoJson(this.currentDataset as ScatterPlotDataset);
+  }
+
+  @action
+  async downloadStoredGeoJson() {
+    if (!this.storedHasGeoPoints) return;
+    await this.downloadGeoJson(this.storedCurrentDataset as ScatterPlotDataset);
+  }
+
+  private async downloadGeoJson(dataset: ScatterPlotDataset) {
+    const geoJson = scatterGeoJson(
+      dataset.series,
+      dataset.times,
+      dataset.agentGroups ?? [],
+      this.args.model.timeUnits,
+    );
+    const url = URL.createObjectURL(
+      new Blob([JSON.stringify(geoJson)], {
+        type: 'application/geo+json;charset=utf-8',
+      }),
+    );
+    try {
+      await this.downloadFile(url, 'simulation-points', 'geojson');
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  // Saves `href` as simulation-...-<model>-<date>.<extension>.
+  private async downloadFile(href: string, prefix: string, extension: string) {
+    const model = await this.args.model.model;
+    const modelName = (model?.internalName || 'model')
+      .replace(/[^\p{L}\p{N}_-]+/gu, '-')
+      .replace(/^-|-$/g, '');
+    const link = document.createElement('a');
+    link.href = href;
+    link.download = `${prefix}-${modelName}-${new Date().toISOString().split('T')[0]}.${extension}`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
   }
 
   @action
